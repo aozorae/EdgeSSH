@@ -16,6 +16,7 @@ import { countryFlag } from './flags';
 import { ProcessManager, collectProcessManagerElements, type NetworkSample } from './process-manager';
 import { resetTerminalForConnection } from './terminal-session';
 import { installTerminalClipboard } from './terminal-clipboard';
+import { attachTerminalHighlights } from './terminal-highlights';
 import { createTerminalTools, type TerminalToolsController } from './terminal-tools';
 import { WebSocketReconnectManager } from './ws-reconnect';
 import type { ReconnectLogEntry } from './ws-reconnect';
@@ -301,6 +302,7 @@ const ui = {
   terminalEmpty: element<HTMLElement>('terminal-empty'),
   emptyConnect: element<HTMLButtonElement>('empty-connect'),
   clearTerminal: element<HTMLButtonElement>('clear-terminal'),
+  terminalHighlight: element<HTMLButtonElement>('terminal-highlight'),
   fullscreenTerminal: element<HTMLButtonElement>('fullscreen-terminal'),
   eventMessage: element<HTMLElement>('event-message'),
   fileManagerTab: element<HTMLButtonElement>('file-manager-tab'),
@@ -656,7 +658,8 @@ function resetNetworkMetric(): void {
 }
 
 const terminal = new Terminal({
-  allowProposedApi: false,
+  // 语义高亮通过 xterm 的装饰 API 上色，原始文本和控制序列仍由 xterm 解析。
+  allowProposedApi: true,
   convertEol: false,
   cursorBlink: true,
   cursorStyle: 'block',
@@ -676,6 +679,7 @@ installTerminalClipboard(terminal, {
   localize: bilingual,
   notify: (message, error) => toast(message, error ? 'error' : 'info'),
 });
+const setTerminalHighlightScheme = attachTerminalHighlights(terminal, ui.terminalHighlight);
 terminalTools = createTerminalTools({
   send: sendTerminalData,
   focusTerminal: () => terminal.focus(),
@@ -766,7 +770,9 @@ function terminalTheme(scheme: ColorScheme = currentColorScheme()): Record<strin
 }
 
 function applyTerminalTheme(): void {
-  terminal.options.theme = terminalTheme();
+  const scheme = currentColorScheme();
+  terminal.options.theme = terminalTheme(scheme);
+  setTerminalHighlightScheme(scheme);
   drawNetworkSparkline();
 }
 

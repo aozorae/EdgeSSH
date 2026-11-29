@@ -1371,6 +1371,11 @@ button:disabled {
   font-size: 8px;
 }
 
+.terminal-actions .toolbar-button[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
+}
+
 .terminal-stage {
   position: relative;
   min-width: 0;
