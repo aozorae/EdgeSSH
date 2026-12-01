@@ -3,6 +3,22 @@ main = "src/preview-worker.ts"
 compatibility_date = "2026-07-01"
 workers_dev = true
 preview_urls = false
+logpush = false
+
+# 手动部署的预览 Worker 使用与主 Worker 相同的日志默认值。
+[observability]
+enabled = false
+redact_query_string = true
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
+[observability.issues]
+enabled = false
 
 # 部署脚本填入实际预览域名，并将 script_name 指向主 Worker。
 # 预览 Worker 不绑定 D1、静态资源、ENCRYPTION_KEY 或主站认证 Secret。

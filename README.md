@@ -501,6 +501,8 @@ ADMIN_EMAIL=<管理员邮箱>       # Variable
 
 运行 `Deploy` Workflow。
 
+Worker 默认关闭持久化日志、追踪、Issues 和 Workers Logpush。已有独立预览 Worker 需要一起更新，见[日志与计费](DEPLOYMENT.md#cloudflare-日志与计费)。
+
 剩下的交给 EdgeSSH 自动完成:
 
 **Worker → Durable Object → D1 → Migration → Secrets → Deployment**

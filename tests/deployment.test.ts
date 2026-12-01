@@ -63,6 +63,22 @@ test('main and preview configs use the same preview origin and isolate preview b
   assert.deepEqual(preview.durable_objects, { bindings: [{ name: 'SSH_SESSIONS', class_name: 'SSHSessionDO', script_name: 'edgessh' }] });
 });
 
+test('main and both preview deployment paths disable billable Worker telemetry by default', async () => {
+  const main = createDeploymentConfig(template, settings, database);
+  const preview = createPreviewDeploymentConfig(template, settings, 'https://edgessh-preview.example.com');
+  const manualPreview = parse(await readFile(new URL('../wrangler.preview.toml', import.meta.url), 'utf8'));
+  for (const config of [main, preview, manualPreview]) {
+    assert.equal(config.logpush, false);
+    assert.deepEqual(config.observability, {
+      enabled: false,
+      redact_query_string: true,
+      logs: { enabled: false, invocation_logs: false },
+      traces: { enabled: false },
+      issues: { enabled: false },
+    });
+  }
+});
+
 test('worker, database and custom domain can be configured for another account', () => {
   const custom = readDeploymentSettings(template, {
     ...env, CLOUDFLARE_ACCOUNT_ID: 'b'.repeat(32), WORKER_NAME: 'my-ssh', CUSTOM_DOMAIN: 'ssh.example.com',
