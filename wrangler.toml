@@ -3,9 +3,25 @@ main = "src/worker.ts"
 compatibility_date = "2026-07-01"
 workers_dev = true
 preview_urls = false
+logpush = false
 
 # 模板默认使用用户自己的 workers.dev 地址，避免绑定原作者的域名。
 # Actions 可通过 CUSTOM_DOMAIN 配置自定义域名。
+
+# 默认关闭持久化遥测，避免普通请求和 SSH/SFTP 帧消耗日志额度。
+[observability]
+enabled = false
+redact_query_string = true
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
+[observability.issues]
+enabled = false
 
 [build]
 command = "npm run build:web"

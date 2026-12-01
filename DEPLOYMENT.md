@@ -236,6 +236,16 @@ GitHub 会话使用 Secure、HttpOnly、SameSite=Lax Cookie，Cookie 与签名�
 
 Cloudflare 模式仍可用 `ACCESS_IDP_IDS` 为新 Access 应用选择现成 IdP；这属于 Access 模式，不是原生 `AUTH_PROVIDER=github`。
 
+## Cloudflare 日志与计费
+
+主 Worker 和独立预览 Worker 默认关闭持久化日志、自动调用日志、Traces、Issues 和 Workers Logpush。配置也要求 Cloudflare 从日志和追踪的请求 URL 中移除查询字符串。
+
+- **Actions 更新**：同步后确认 `Deploy` 成功。已经部署过独立预览 Worker 的实例应运行 **部署预览 Worker**，让旧预览也应用新设置。
+- **手动更新**：在实际使用的主站和预览配置中合并新版模板的顶层 `logpush = false` 和整组 `[observability]` 表，保留原有名称、域名和绑定，然后分别重新部署。使用命名环境时也核对其覆盖项。
+- **临时排障**：使用 `npx wrangler tail <Worker名称> --status error`，实时流不会写入 Workers Logs。分享前移除完整查询字符串、Cookie、令牌等敏感信息。使用 Cloudflare Access 的实例可在 Access 中查登录记录。[实时日志](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)
+
+部署后在 Cloudflare **Manage Account → Billing → Billable Usage** 核对计费用量。此前保留的遥测到期前仍可能计存储，其他账户数据集和 Workers、DO、D1 等服务仍按各自用量计算。[Observability 定价](https://developers.cloudflare.com/observability/pricing/)
+
 ## 排障
 
 - **Deploy 中 Cloudflare API 返回 403**：检查 API Token 的权限、账户范围与有效期；若自行改成普通路由再检查 Zone 范围。浏览器 OAuth 回调返回 403“不是管理员”是另一回事，不需要扩大 Cloudflare Token 权限。

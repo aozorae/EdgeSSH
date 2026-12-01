@@ -151,6 +151,8 @@ export function createPreviewDeploymentConfig(template: TomlTable, settings: Dep
     name: `${settings.workerName}-preview`,
     main: 'src/preview-worker.ts',
     compatibility_date: template.compatibility_date,
+    logpush: template.logpush ?? false,
+    ...(template.observability ? { observability: template.observability } : {}),
     workers_dev: !settings.previewDomain,
     preview_urls: false,
     vars: { PREVIEW_ORIGIN: previewOrigin },
