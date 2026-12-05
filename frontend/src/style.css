@@ -1427,6 +1427,12 @@ button:disabled {
   cursor: default;
 }
 
+.terminal-context-separator {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--term-border);
+}
+
 /* xterm ships `.xterm .xterm-viewport { background-color: #000 }`. The viewport
    is taller than the rows whenever the grid does not fill it, so the leftover
    strip directly above the key bar rendered black in every theme. Paint it with

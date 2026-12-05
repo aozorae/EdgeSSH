@@ -667,6 +667,7 @@ const terminal = new Terminal({
   fontSize: 13,
   lineHeight: 1.18,
   letterSpacing: 0,
+  macOptionClickForcesSelection: true,
   scrollback: 10_000,
   tabStopWidth: 8,
   theme: terminalTheme(),
@@ -678,6 +679,8 @@ terminal.open(ui.terminalElement);
 installTerminalClipboard(terminal, {
   localize: bilingual,
   notify: (message, error) => toast(message, error ? 'error' : 'info'),
+  canPaste: () => connectionState === 'connected' && socket?.readyState === WebSocket.OPEN,
+  send: sendTerminalData,
 });
 const setTerminalHighlightScheme = attachTerminalHighlights(terminal, ui.terminalHighlight);
 terminalTools = createTerminalTools({
