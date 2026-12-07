@@ -95,6 +95,13 @@ export class Curve25519KeyExchange {
     privateKey: CryptoKey,
     serverRawPublicKey: Uint8Array
   ): Promise<Uint8Array> {
+    return x25519SecretToSSHMPInt(await this.computeRawSharedSecret(privateKey, serverRawPublicKey));
+  }
+
+  static async computeRawSharedSecret(
+    privateKey: CryptoKey,
+    serverRawPublicKey: Uint8Array
+  ): Promise<Uint8Array> {
     if (serverRawPublicKey.length !== 32) {
       throw new Error(`Invalid Curve25519 server public key length: ${serverRawPublicKey.length}`);
     }
@@ -117,7 +124,7 @@ export class Curve25519KeyExchange {
     if (isAllZero(sharedSecret)) {
       throw new Error('Curve25519 key exchange failed: all-zero shared secret');
     }
-    return x25519SecretToSSHMPInt(sharedSecret);
+    return sharedSecret;
   }
 
   static async computeExchangeHash(
