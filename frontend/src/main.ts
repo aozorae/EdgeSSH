@@ -20,7 +20,6 @@ import { attachTerminalHighlights } from './terminal-highlights';
 import { createTerminalTools, type TerminalToolsController } from './terminal-tools';
 import { WebSocketReconnectManager } from './ws-reconnect';
 import type { ReconnectLogEntry } from './ws-reconnect';
-import type { SSHNegotiatedDetails } from '../../src/ssh/negotiated-details';
 import './style.css';
 
 type AuthMethod = 'password' | 'publickey';
@@ -79,7 +78,6 @@ interface ServerMessage {
   colo?: string;
   ts?: number;
   algorithms?: Record<string, string>;
-  negotiated?: Partial<SSHNegotiatedDetails>;
   url?: string;
   system?: unknown;
 }
@@ -192,7 +190,6 @@ const EVENT_LABELS: Record<string, Translation> = {
   error: ['错误', 'error'],
   debug: ['调试', 'debug'],
   'host-key': ['主机密钥', 'host key'],
-  'ssh-details': ['连接详情', 'Connection details'],
   sftp: ['文件管理', 'files'],
   system: ['系统', 'system'],
 };
@@ -1300,30 +1297,6 @@ function event(message: string, category = 'session', error = false, alternate?:
   ui.eventLog.scrollTop = ui.eventLog.scrollHeight;
 }
 
-function logSSHDetails(details: Partial<SSHNegotiatedDetails>): void {
-  const { kex, cipherC2S, cipherS2C, macC2S, macS2C } = details;
-  if (!kex || !cipherC2S || !cipherS2C || !macC2S || !macS2C) return;
-
-  const message = (language: Language) => {
-    const zh = language === 'zh-CN';
-    const directional = (outgoing: string, incoming: string) => outgoing === incoming
-      ? outgoing
-      : zh ? `客户端→服务器 ${outgoing} / 服务器→客户端 ${incoming}`
-        : `client→server ${outgoing} / server→client ${incoming}`;
-    const integrity = (mac: string) => mac === 'none'
-      ? zh ? '随加密验证（AEAD）' : 'integrated (AEAD)'
-      : mac;
-    const fields = [`${zh ? '密钥交换（KEX）' : 'Key exchange (KEX)'} ${kex}`];
-    if (details.hostKeyAlgorithm) fields.push(`${zh ? '主机签名' : 'Host signature'} ${details.hostKeyAlgorithm}`);
-    fields.push(`${zh ? '加密' : 'Cipher'} ${directional(cipherC2S, cipherS2C)}`);
-    fields.push(`${zh ? '完整性' : 'Integrity'} ${directional(integrity(macC2S), integrity(macS2C))}`);
-    if (details.compression) fields.push(`${zh ? '压缩' : 'Compression'} ${details.compression}`);
-    if (details.authMethod) fields.push(`${zh ? '认证' : 'Authentication'} ${details.authMethod}`);
-    return fields.join(' · ');
-  };
-  event(bilingual(message('zh-CN'), message('en')), 'ssh-details');
-}
-
 function fitTerminal(send = true): void {
   cancelAnimationFrame(resizeFrame);
   resizeFrame = requestAnimationFrame(() => {
@@ -1604,7 +1577,6 @@ function handleServerMessage(message: ServerMessage): void {
     return;
   }
   if (type === 'ready') {
-    if (connectionState !== 'connected' && message.negotiated) logSSHDetails(message.negotiated);
     markReady(bilingualServerMessage(message.message, message.event ?? 'ready', 'Interactive shell ready'));
     return;
   }
@@ -1628,6 +1600,10 @@ function handleServerMessage(message: ServerMessage): void {
     return;
   }
   if (type === 'status') {
+    if (message.event === 'kex_negotiated' && message.message) {
+      event(bilingual(`密钥交换算法（KEX）：${message.message}`, `Key exchange algorithm (KEX): ${message.message}`), 'protocol');
+      return;
+    }
     const text = bilingualServerMessage(message.message, message.event, 'SSH handshake in progress');
     event(text, message.event ?? 'status');
     updateConnectionStatus(messageTranslation(text));
