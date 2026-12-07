@@ -20,7 +20,7 @@ import { attachTerminalHighlights } from './terminal-highlights';
 import { createTerminalTools, type TerminalToolsController } from './terminal-tools';
 import { WebSocketReconnectManager } from './ws-reconnect';
 import type { ReconnectLogEntry } from './ws-reconnect';
-import type { SSHNegotiatedDetails } from '../../src/types';
+import type { SSHNegotiatedDetails } from '../../src/ssh/negotiated-details';
 import './style.css';
 
 type AuthMethod = 'password' | 'publickey';
