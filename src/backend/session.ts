@@ -26,10 +26,10 @@ import {
   SSH_MSG_USERAUTH_INFO_REQUEST,
   SSH_MSG_USERAUTH_SUCCESS,
   type SSHConnectionConfig,
-  type SSHNegotiatedDetails,
   type SSHPacket,
   type SessionKeys,
 } from '../types';
+import type { SSHNegotiatedDetails } from '../ssh/negotiated-details';
 import { isSSH2Identification, SSHTransport } from '../ssh/transport';
 import { SSHPacketBuilder, SSHPacketParser, nextSequenceNumber } from '../ssh/packet';
 import { KEXInitBuilder, filterExtInfo, negotiate, parseKEXInit, parseServerSigAlgs } from '../ssh/kex';
