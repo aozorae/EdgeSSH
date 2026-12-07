@@ -26,6 +26,7 @@ import {
   SSH_MSG_USERAUTH_INFO_REQUEST,
   SSH_MSG_USERAUTH_SUCCESS,
   type SSHConnectionConfig,
+  type SSHNegotiatedDetails,
   type SSHPacket,
   type SessionKeys,
 } from '../types';
@@ -958,10 +959,17 @@ export class SSHSession {
     this.shellTimer = null;
     this.pendingChannelRequest = null;
     this.phase = 'ready';
-    this.sendJson({
-      type: 'ready',
-      negotiated: { kex: this.kexName, cipherC2S: this.cipherC2S, cipherS2C: this.cipherS2C, macC2S: this.macC2S, macS2C: this.macS2C },
-    });
+    const negotiated: SSHNegotiatedDetails = {
+      kex: this.kexName,
+      hostKeyAlgorithm: this.hostKeyAlgorithm,
+      cipherC2S: this.cipherC2S,
+      cipherS2C: this.cipherS2C,
+      macC2S: this.macC2S,
+      macS2C: this.macS2C,
+      compression: 'none',
+      authMethod: this.config.authMethod === 'publickey' ? 'publickey' : this.passwordAuthMethod,
+    };
+    this.sendJson({ type: 'ready', negotiated });
     this.status('shell_ready', 'Shell is ready');
     if (this.sftpAttachUrl) this.sendJson({ type: 'sftp_attach', url: this.sftpAttachUrl });
     if (this.processAttachUrl) this.sendJson({ type: 'process_attach', url: this.processAttachUrl });
