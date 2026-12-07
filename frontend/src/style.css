@@ -2593,10 +2593,6 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.event-line[data-category='ssh-details'] span {
-  overflow-wrap: anywhere;
-}
-
 .event-line.error strong {
   color: #ff7b82;
 }

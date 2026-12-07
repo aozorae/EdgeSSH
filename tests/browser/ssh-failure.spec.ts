@@ -2,42 +2,34 @@ import { test, expect } from '@playwright/test';
 import type { WebSocketRoute } from '@playwright/test';
 import { connectFiles, fileFixture } from './file-fixture';
 
-test('SSH session log shows the negotiated algorithms for each connection', async ({ page }) => {
+test('SSH session log shows only the selected KEX between version exchange and host verification', async ({ page }) => {
   await fileFixture(page);
   const sockets: WebSocketRoute[] = [];
   await page.routeWebSocket('**/api/ssh?*', (ws) => {
     sockets.push(ws);
     ws.onMessage((raw) => {
       if (typeof raw !== 'string' || JSON.parse(raw).type !== 'connect') return;
-      ws.send(JSON.stringify({
-        type: 'ready',
-        negotiated: {
-          kex: sockets.length === 1 ? 'curve25519-sha256' : 'ecdh-sha2-nistp256',
-          hostKeyAlgorithm: 'ssh-ed25519',
-          cipherC2S: 'aes128-gcm@openssh.com',
-          cipherS2C: 'aes256-ctr',
-          macC2S: 'none',
-          macS2C: 'hmac-sha2-256',
-          compression: 'none',
-          authMethod: 'keyboard-interactive',
-        },
-      }));
+      const kex = sockets.length === 1 ? 'mlkem768x25519-sha256' : 'curve25519-sha256';
+      ws.send(JSON.stringify({ type: 'status', event: 'version_ready' }));
+      ws.send(JSON.stringify({ type: 'status', event: 'kex_negotiated', message: kex }));
+      ws.send(JSON.stringify({ type: 'status', event: 'host_key_verified', message: 'Host key verified (ssh-ed25519)' }));
+      ws.send(JSON.stringify({ type: 'ready', negotiated: { kex, cipherC2S: 'aes128-gcm@openssh.com' } }));
       ws.send(JSON.stringify({ type: 'status', event: 'shell_ready' }));
     });
   });
 
   await connectFiles(page);
-  const rows = page.locator('#event-log [data-category="ssh-details"]');
+  const rows = page.locator('#event-log .event-line', { hasText: '密钥交换算法（KEX）' });
   await expect(rows).toHaveCount(1);
-  await expect(rows.last()).toContainText('密钥交换（KEX） curve25519-sha256');
-  await expect(rows.last()).toContainText('主机签名 ssh-ed25519');
-  await expect(rows.last()).toContainText('客户端→服务器 aes128-gcm@openssh.com / 服务器→客户端 aes256-ctr');
-  await expect(rows.last()).toContainText('客户端→服务器 随加密验证（AEAD） / 服务器→客户端 hmac-sha2-256');
-  await expect(rows.last()).toContainText('压缩 none · 认证 keyboard-interactive');
+  await expect(rows.last().locator('span')).toHaveText('密钥交换算法（KEX）：mlkem768x25519-sha256');
+  await expect(rows.last().locator('xpath=preceding-sibling::*[1]')).toContainText('版本交换完成，正在协商密钥');
+  await expect(rows.last().locator('xpath=following-sibling::*[1]')).toContainText('Host key verified');
+  await expect(page.locator('#event-log')).not.toContainText('aes128-gcm@openssh.com');
+  await expect(page.locator('#event-log')).not.toContainText('连接详情');
 
   sockets[0].close({ code: 1011, reason: 'Transport interrupted' });
   await expect(rows).toHaveCount(2);
-  await expect(rows.last()).toContainText('密钥交换（KEX） ecdh-sha2-nistp256');
+  await expect(rows.last().locator('span')).toHaveText('密钥交换算法（KEX）：curve25519-sha256');
 });
 
 for (const signal of ['error-message', 'close-code', 'reconnect-close-code']) {

@@ -29,7 +29,6 @@ import {
   type SSHPacket,
   type SessionKeys,
 } from '../types';
-import type { SSHNegotiatedDetails } from '../ssh/negotiated-details';
 import { isSSH2Identification, SSHTransport } from '../ssh/transport';
 import { SSHPacketBuilder, SSHPacketParser, nextSequenceNumber } from '../ssh/packet';
 import { KEXInitBuilder, filterExtInfo, negotiate, parseKEXInit, parseServerSigAlgs } from '../ssh/kex';
@@ -450,6 +449,7 @@ export class SSHSession {
         || negotiate(client.compressionS2C, server.compressionS2C, 'server compression') !== 'none') {
         throw new Error('SSH compression is not supported');
       }
+      this.status('kex_negotiated', this.kexName);
       await this.sendEcdhInit();
       return;
     }
@@ -985,17 +985,10 @@ export class SSHSession {
     this.shellTimer = null;
     this.pendingChannelRequest = null;
     this.phase = 'ready';
-    const negotiated: SSHNegotiatedDetails = {
-      kex: this.kexName,
-      hostKeyAlgorithm: this.hostKeyAlgorithm,
-      cipherC2S: this.cipherC2S,
-      cipherS2C: this.cipherS2C,
-      macC2S: this.macC2S,
-      macS2C: this.macS2C,
-      compression: 'none',
-      authMethod: this.config.authMethod === 'publickey' ? 'publickey' : this.passwordAuthMethod,
-    };
-    this.sendJson({ type: 'ready', negotiated });
+    this.sendJson({
+      type: 'ready',
+      negotiated: { kex: this.kexName, cipherC2S: this.cipherC2S, cipherS2C: this.cipherS2C, macC2S: this.macC2S, macS2C: this.macS2C },
+    });
     this.status('shell_ready', 'Shell is ready');
     if (this.sftpAttachUrl) this.sendJson({ type: 'sftp_attach', url: this.sftpAttachUrl });
     if (this.processAttachUrl) this.sendJson({ type: 'process_attach', url: this.processAttachUrl });
