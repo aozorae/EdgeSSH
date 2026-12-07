@@ -1,3 +1,4 @@
+export const KEX_ALGORITHM_MLKEM768X25519_SHA256 = 'mlkem768x25519-sha256';
 export const KEX_ALGORITHM_CURVE25519_SHA256 = 'curve25519-sha256';
 export const KEX_ALGORITHM_ECDH_NISTP256 = 'ecdh-sha2-nistp256';
 
