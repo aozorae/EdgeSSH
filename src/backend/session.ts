@@ -48,6 +48,7 @@ import { SSHAuth } from '../ssh/auth';
 import { SSHChannel, type ChannelDataChunk } from '../ssh/channel';
 import { SFTPHandler } from './sftp-handler';
 import { classifyHostKey } from '../ssh/host-key';
+import { COMPOSITE_HOST_KEY, supportsCompositeHostKey, verifyCompositeHostSignature } from '../ssh/host-key-composite';
 import { concat, encodeString, encodeUint32, readUint32, toBufferSource } from '../ssh/utils';
 import { ProcessSnapshotSampler } from './process-snapshot-sampler';
 import { PROCESS_MONITOR_COMMAND, PROCESS_SNAPSHOT_MARKER } from './process-monitor-command';
@@ -366,7 +367,7 @@ export class SSHSession {
   }
 
   private async startKex(): Promise<void> {
-    this.localKex = KEXInitBuilder.build(supportsMlKem768());
+    this.localKex = KEXInitBuilder.build(supportsMlKem768(), supportsCompositeHostKey());
     await this.sendPlain(this.localKex);
   }
 
@@ -581,6 +582,12 @@ export class SSHSession {
     const signatureField = this.readBytes(signature, sigOffset);
     if (signatureField.next !== signature.length) throw new Error('Malformed SSH host signature');
     const rawSignature = signatureField.value;
+    if (keyType.value === COMPOSITE_HOST_KEY) {
+      if (this.hostKeyAlgorithm !== COMPOSITE_HOST_KEY || signatureType.value !== COMPOSITE_HOST_KEY) {
+        throw new Error('Composite host key or signature does not match the negotiated algorithm');
+      }
+      return verifyCompositeHostSignature(hostKey, offset, rawSignature, hash);
+    }
     if (keyType.value === 'ssh-ed25519') {
       if (this.hostKeyAlgorithm !== 'ssh-ed25519' || signatureType.value !== 'ssh-ed25519') throw new Error('Ed25519 host key or signature does not match the negotiated algorithm');
       const keyField = this.readBytes(hostKey, offset);

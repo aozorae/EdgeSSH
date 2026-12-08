@@ -6,9 +6,10 @@ import {
   SUPPORTED_MAC_ALGORITHMS
 } from './algorithms.ts';
 import { concat } from './utils.ts';
+import { COMPOSITE_HOST_KEY } from './host-key-composite.ts';
 
 export class KEXInitBuilder {
-  static build(enableMlKem768 = false): Uint8Array {
+  static build(enableMlKem768 = false, enableCompositeHostKey = false): Uint8Array {
     const parts: Uint8Array[] = [];
 
     parts.push(new Uint8Array([SSH_MSG_KEXINIT]));
@@ -19,7 +20,8 @@ export class KEXInitBuilder {
 
     const algorithmLists = [
       ['ext-info-c', ...(enableMlKem768 ? [KEX_ALGORITHM_MLKEM768X25519_SHA256] : []), ...SUPPORTED_KEX_ALGORITHMS].join(','),
-      'ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256',
+      (enableCompositeHostKey ? `${COMPOSITE_HOST_KEY},` : '') +
+        'ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256',
       SUPPORTED_ENCRYPTION_ALGORITHMS.join(','),
       SUPPORTED_ENCRYPTION_ALGORITHMS.join(','),
       SUPPORTED_MAC_ALGORITHMS.join(','),
