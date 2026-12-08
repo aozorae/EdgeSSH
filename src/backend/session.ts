@@ -34,19 +34,22 @@ import { SSHPacketBuilder, SSHPacketParser, nextSequenceNumber } from '../ssh/pa
 import { KEXInitBuilder, filterExtInfo, negotiate, parseKEXInit, parseServerSigAlgs } from '../ssh/kex';
 import {
   KEX_ALGORITHM_ECDH_NISTP256,
+  KEX_ALGORITHM_MLKEM768X25519_SHA256,
   getCipherSpec,
   getMacSpec,
   isCurve25519KEXAlgorithm,
 } from '../ssh/algorithms';
 import { ECDHKeyExchange } from '../ssh/kex-ecdh';
 import { Curve25519KeyExchange, type Curve25519KeyPair } from '../ssh/kex-curve25519';
+import { MlKem768X25519KeyExchange, supportsMlKem768, type MlKem768X25519KeyPair } from '../ssh/kex-mlkem768x25519';
 import { KeyDerivation } from '../ssh/keys';
 import { SSHAESCTRCipher, SSHAESGCMCipher, SSHHMAC } from '../ssh/crypto';
 import { SSHAuth } from '../ssh/auth';
 import { SSHChannel, type ChannelDataChunk } from '../ssh/channel';
 import { SFTPHandler } from './sftp-handler';
 import { classifyHostKey } from '../ssh/host-key';
-import { encodeString, readUint32, toBufferSource } from '../ssh/utils';
+import { COMPOSITE_HOST_KEY, supportsCompositeHostKey, verifyCompositeHostSignature } from '../ssh/host-key-composite';
+import { concat, encodeString, encodeUint32, readUint32, toBufferSource } from '../ssh/utils';
 import { ProcessSnapshotSampler } from './process-snapshot-sampler';
 import { PROCESS_MONITOR_COMMAND, PROCESS_SNAPSHOT_MARKER } from './process-monitor-command';
 import { retainTrailingMarkerPrefix } from './process-framing';
@@ -140,6 +143,7 @@ export class SSHSession {
   private hostKeyAlgorithm: string | null = null;
   private ecdhPair: CryptoKeyPair | null = null;
   private curvePair: Curve25519KeyPair | null = null;
+  private hybridPair: MlKem768X25519KeyPair | null = null;
   private clientPublic: Uint8Array | null = null;
   private sessionId: Uint8Array | null = null;
   private keys: SessionKeys | null = null;
@@ -270,6 +274,7 @@ export class SSHSession {
   close(normal = false, failureCode = 1011): void {
     if (this.phase === 'closed') return;
     this.phase = 'closed';
+    this.hybridPair = null;
     for (const forward of this.forwards.values()) forward.abort(new Error('SSH session closed'));
     this.forwards.clear();
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
@@ -362,7 +367,7 @@ export class SSHSession {
   }
 
   private async startKex(): Promise<void> {
-    this.localKex = KEXInitBuilder.build();
+    this.localKex = KEXInitBuilder.build(supportsMlKem768(), supportsCompositeHostKey());
     await this.sendPlain(this.localKex);
   }
 
@@ -445,11 +450,21 @@ export class SSHSession {
         || negotiate(client.compressionS2C, server.compressionS2C, 'server compression') !== 'none') {
         throw new Error('SSH compression is not supported');
       }
+      this.status('kex_negotiated', this.kexName);
       await this.sendEcdhInit();
       return;
     }
     if (type === SSH_MSG_KEX_ECDH_REPLY) {
-      await this.handleEcdhReply(payload);
+      try {
+        await this.handleEcdhReply(payload);
+      } catch (error) {
+        if (this.kexName === KEX_ALGORITHM_MLKEM768X25519_SHA256 && !this.keys) {
+          // RFC 4253 / RFC 10042: SSH_DISCONNECT_KEY_EXCHANGE_FAILED (3).
+          await this.sendPlain(concat(new Uint8Array([SSH_MSG_DISCONNECT]), encodeUint32(3),
+            encodeString('SSH key exchange failed'), encodeString(''))).catch(() => {});
+        }
+        throw error;
+      }
       return;
     }
     if (type === SSH_MSG_NEWKEYS) {
@@ -463,6 +478,12 @@ export class SSHSession {
   }
 
   private async sendEcdhInit(): Promise<void> {
+    if (this.kexName === KEX_ALGORITHM_MLKEM768X25519_SHA256) {
+      this.hybridPair = await MlKem768X25519KeyExchange.generateKeyPair();
+      this.clientPublic = this.hybridPair.publicKey;
+      await this.sendPlain(MlKem768X25519KeyExchange.buildInit(this.clientPublic));
+      return;
+    }
     if (this.kexName && isCurve25519KEXAlgorithm(this.kexName)) {
       this.curvePair = await Curve25519KeyExchange.generateKeyPair();
       this.clientPublic = await Curve25519KeyExchange.exportRawPublicKey(this.curvePair);
@@ -483,7 +504,14 @@ export class SSHSession {
     const { hostKey, serverRawPublicKey, signature } = ECDHKeyExchange.parseReply(payload);
     let sharedSecret: Uint8Array;
     let hash: Uint8Array;
-    if (isCurve25519KEXAlgorithm(this.kexName)) {
+    if (this.kexName === KEX_ALGORITHM_MLKEM768X25519_SHA256) {
+      const pair = this.hybridPair;
+      this.hybridPair = null;
+      if (!pair) throw new Error('Missing hybrid key exchange key');
+      sharedSecret = await MlKem768X25519KeyExchange.computeSharedSecret(pair, serverRawPublicKey);
+      // Same SHA-256 transcript as X25519, but with the hybrid SSH string K.
+      hash = await Curve25519KeyExchange.computeExchangeHash(this.transport.getLocalVersion(), this.transport.getRemoteVersion(), this.localKex, this.remoteKex, hostKey, this.clientPublic, serverRawPublicKey, sharedSecret);
+    } else if (isCurve25519KEXAlgorithm(this.kexName)) {
       if (!this.curvePair) throw new Error('Missing Curve25519 key');
       sharedSecret = await Curve25519KeyExchange.computeSharedSecret(this.curvePair.privateKey, serverRawPublicKey);
       hash = await Curve25519KeyExchange.computeExchangeHash(this.transport.getLocalVersion(), this.transport.getRemoteVersion(), this.localKex, this.remoteKex, hostKey, this.clientPublic, serverRawPublicKey, sharedSecret);
@@ -554,6 +582,12 @@ export class SSHSession {
     const signatureField = this.readBytes(signature, sigOffset);
     if (signatureField.next !== signature.length) throw new Error('Malformed SSH host signature');
     const rawSignature = signatureField.value;
+    if (keyType.value === COMPOSITE_HOST_KEY) {
+      if (this.hostKeyAlgorithm !== COMPOSITE_HOST_KEY || signatureType.value !== COMPOSITE_HOST_KEY) {
+        throw new Error('Composite host key or signature does not match the negotiated algorithm');
+      }
+      return verifyCompositeHostSignature(hostKey, offset, rawSignature, hash);
+    }
     if (keyType.value === 'ssh-ed25519') {
       if (this.hostKeyAlgorithm !== 'ssh-ed25519' || signatureType.value !== 'ssh-ed25519') throw new Error('Ed25519 host key or signature does not match the negotiated algorithm');
       const keyField = this.readBytes(hostKey, offset);

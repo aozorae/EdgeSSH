@@ -1,4 +1,4 @@
-import { SessionKeys } from '../types.ts';
+import type { SessionKeys } from '../types.ts';
 import { concat, toBufferSource } from './utils.ts';
 
 export class KeyDerivation {
