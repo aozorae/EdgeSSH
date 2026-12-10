@@ -90,7 +90,7 @@ test('真实 workerd 支持 Ed25519 生成、OpenSSH 认证和密文往返', asy
       return Response.json({ ...info, roundtrip: decoded.privateKey === privateKey, signed: packet.length > 100 });
     } };`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', write: false });
   const mf = new Miniflare({ workers: [{ config: {
-    type: 'worker', name: 'keychain-test', compatibilityDate: '2026-07-01',
+    name: 'keychain-test', compatibilityDate: '2026-07-01',
     manifest: { mainModule: 'worker.js', modulesRoot: process.cwd(), modules: { 'worker.js': { type: 'esm', contents: result.outputFiles[0].text } } },
   } }] });
   try {

@@ -7,9 +7,10 @@ import {
 } from './algorithms.ts';
 import { concat } from './utils.ts';
 import { COMPOSITE_HOST_KEY } from './host-key-composite.ts';
+import { supportsMlKem768 } from './kex-mlkem768x25519.ts';
 
 export class KEXInitBuilder {
-  static build(enableMlKem768 = false, enableCompositeHostKey = false): Uint8Array {
+  static build(enableMlKem768 = supportsMlKem768(), enableCompositeHostKey = false): Uint8Array {
     const parts: Uint8Array[] = [];
 
     parts.push(new Uint8Array([SSH_MSG_KEXINIT]));

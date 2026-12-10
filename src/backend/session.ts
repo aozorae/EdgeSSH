@@ -66,6 +66,13 @@ export class SSHAuthDefectError extends Error {
   }
 }
 
+export class SSHKeyExchangeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SSHKeyExchangeError';
+  }
+}
+
 type Phase = 'version' | 'kex' | 'host-confirm' | 'auth' | 'pty' | 'shell' | 'ready' | 'closed';
 interface PendingSFTPChannelOpen {
   readonly channelID: number;
@@ -274,7 +281,7 @@ export class SSHSession {
   close(normal = false, failureCode = 1011): void {
     if (this.phase === 'closed') return;
     this.phase = 'closed';
-    this.hybridPair = null;
+    this.clearEphemeralKeys();
     for (const forward of this.forwards.values()) forward.abort(new Error('SSH session closed'));
     this.forwards.clear();
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
@@ -458,12 +465,23 @@ export class SSHSession {
       try {
         await this.handleEcdhReply(payload);
       } catch (error) {
-        if (this.kexName === KEX_ALGORITHM_MLKEM768X25519_SHA256 && !this.keys) {
+        if (this.kexName === KEX_ALGORITHM_MLKEM768X25519_SHA256) {
           // RFC 4253 / RFC 10042: SSH_DISCONNECT_KEY_EXCHANGE_FAILED (3).
-          await this.sendPlain(concat(new Uint8Array([SSH_MSG_DISCONNECT]), encodeUint32(3),
-            encodeString('SSH key exchange failed'), encodeString(''))).catch(() => {});
+          const disconnect = concat(new Uint8Array([SSH_MSG_DISCONNECT]), encodeUint32(3),
+            encodeString('SSH key exchange failed'), encodeString(''));
+          try {
+            if (this.encryptor) await this.sendEncrypted(disconnect);
+            else await this.sendPlain(disconnect);
+          } catch { /* The transport may already be closed. */ }
+          // A failed negotiated hybrid exchange is terminal; never reconnect
+          // repeatedly or silently renegotiate a weaker algorithm.
+          if (!(error instanceof SSHAuthDefectError)) {
+            throw new SSHKeyExchangeError(error instanceof Error ? error.message : 'SSH key exchange failed');
+          }
         }
         throw error;
+      } finally {
+        this.clearEphemeralKeys();
       }
       return;
     }
@@ -501,7 +519,9 @@ export class SSHSession {
 
   private async handleEcdhReply(payload: Uint8Array): Promise<void> {
     if (!this.kexName || !this.clientPublic || !this.localKex || !this.remoteKex) throw new Error('Unexpected key exchange reply');
-    const { hostKey, serverRawPublicKey, signature } = ECDHKeyExchange.parseReply(payload);
+    const { hostKey, serverRawPublicKey, signature } = this.kexName === KEX_ALGORITHM_MLKEM768X25519_SHA256
+      ? MlKem768X25519KeyExchange.parseReply(payload)
+      : ECDHKeyExchange.parseReply(payload);
     let sharedSecret: Uint8Array;
     let hash: Uint8Array;
     if (this.kexName === KEX_ALGORITHM_MLKEM768X25519_SHA256) {
@@ -552,6 +572,13 @@ export class SSHSession {
     // ours now also works with servers that wait before sending their NEWKEYS.
     await this.sendPlain(new Uint8Array([SSH_MSG_NEWKEYS]));
     await this.enableOutboundEncryption();
+  }
+
+  private clearEphemeralKeys(): void {
+    this.hybridPair = null;
+    this.curvePair = null;
+    this.ecdhPair = null;
+    this.clientPublic = null;
   }
 
   private async confirmHostKey(fingerprint: string, keyType: string, expectedFingerprint?: string): Promise<boolean> {
@@ -1812,7 +1839,7 @@ export class SSHSession {
   private fail(error: unknown, event: string): void {
     const message = error instanceof Error ? error.message : String(error);
     // 握手由 readLoop 异步推进，必须在这里分类，start() 的调用方无法捕获这些失败。
-    const retryable = !(error instanceof SSHAuthDefectError);
+    const retryable = !(error instanceof SSHAuthDefectError || error instanceof SSHKeyExchangeError);
     this.sendJson({ type: 'error', event, message, ...(retryable ? {} : { retryable: false }) });
     this.close(false, retryable ? 1011 : 4001);
   }

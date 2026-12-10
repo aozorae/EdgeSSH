@@ -347,6 +347,14 @@ SSH 握手、认证、密钥交换以及 Channel 通信,都在 Worker 一侧完�
 
 浏览器实际连接的是你的 EdgeSSH Worker,而不是直接跟目标服务器建立 TCP 连接。
 
+### SSH 密钥交换
+
+服务器支持时,EdgeSSH 优先使用 `mlkem768x25519-sha256` 混合后量子密钥交换；旧服务器仍可协商 `curve25519-sha256` 或 `ecdh-sha2-nistp256`。新算法保护的是 Worker 到 SSH 服务器的连接,主机指纹校验与登录方式保持原有流程。
+
+部署模板已启用 Workers 原生 API 所需的 `webcrypto_modern_algorithms` 兼容性开关。更新代码后重新部署即可,不需要更换 SSH 登录密钥。若运行时未提供原生 ML-KEM,客户端会在协商前省略该算法；已经选中混合算法的握手若失败,会断开连接,不会降级重试。当前会话仍不支持服务器主动发起的 Rekey。
+
+运行 `npm run test:ssh:kex` 可用临时密钥和本地 OpenSSH 检查真实握手；需要 Unix、`sshd` 与 `ssh-keygen`,混合算法测试需要 OpenSSH 9.9+ 和支持原生 ML-KEM 的 Node.js。设置 `EDGESSH_TEST_WORKERD=1` 可在本地 Workers 运行时执行同一组握手测试。
+
 ### 用到的 Cloudflare 能力
 
 **Workers**

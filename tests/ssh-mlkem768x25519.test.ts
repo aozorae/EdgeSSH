@@ -67,7 +67,11 @@ test('native ML-KEM and X25519 produce the same SSH secret on both sides', {
 
 test('advertises the hybrid KEX first when available and preserves legacy negotiation', () => {
   assert.equal(supportsMlKem768({}), false);
-  assert.equal(supportsMlKem768({ decapsulateBits() {} }), true);
+  assert.equal(supportsMlKem768({ decapsulateBits() {} }), false);
+  assert.equal(supportsMlKem768({
+    constructor: { supports: (_operation: string, algorithm: string) => algorithm === 'ML-KEM-768' },
+    decapsulateBits() {},
+  }), true);
   const preferred = filterExtInfo(parseKEXInit(KEXInitBuilder.build(true)).kexAlgorithms);
   const legacy = filterExtInfo(parseKEXInit(KEXInitBuilder.build(false)).kexAlgorithms);
   assert.deepEqual(preferred, [hybrid, curve, nist]);

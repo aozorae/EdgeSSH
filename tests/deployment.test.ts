@@ -40,9 +40,10 @@ test('generated config preserves application bindings and paths without persisti
   assert.deepEqual(config.d1_databases, [{
     binding: 'DB', database_name: database.name, database_id: database.uuid, migrations_dir: 'migrations',
   }]);
-  for (const key of ['main', 'assets', 'build', 'migrations', 'durable_objects']) {
+  for (const key of ['main', 'assets', 'build', 'migrations', 'durable_objects', 'compatibility_flags']) {
     assert.deepEqual(config[key], template[key]);
   }
+  assert.ok((config.compatibility_flags as string[]).includes('webcrypto_modern_algorithms'));
   const serialized = stringify(config);
   for (const value of [env.CLOUDFLARE_API_TOKEN, ...Object.values(settings.secrets)]) {
     assert.equal(serialized.includes(value), false);
