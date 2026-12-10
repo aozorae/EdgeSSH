@@ -12,7 +12,7 @@ const result = await build({
   },
   bundle: true, format: 'esm', platform: 'neutral', write: false,
 });
-const { SSHSession, SSHAuthDefectError, SSHPacketBuilder } = await import(
+const { SSHSession, SSHAuthDefectError, SSHKeyExchangeError, SSHPacketBuilder } = await import(
   `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
 );
 
@@ -80,4 +80,38 @@ test('host trust failures stop retries but transport failures keep their existin
   f.session.fail(new Error('Transport interrupted'), 'read_error');
   assert.equal(f.messages[0].retryable, undefined);
   assert.deepEqual(f.closes, [1011]);
+});
+
+test('invalid hybrid reply disconnects with KEY_EXCHANGE_FAILED without downgrade or retry', async () => {
+  const f = fixture();
+  f.session.phase = 'kex';
+  f.session.kexName = 'mlkem768x25519-sha256';
+  f.session.localKex = new Uint8Array([20]);
+  f.session.remoteKex = new Uint8Array([20]);
+  f.session.clientPublic = new Uint8Array(1216);
+  f.session.hybridPair = { kemPrivateKey: {}, x25519PrivateKey: {} };
+  const sent: Uint8Array[] = [];
+  f.session.sendPlain = async (payload: Uint8Array) => { sent.push(payload); };
+  f.push(await SSHPacketBuilder.build(new Uint8Array([31]), 8, null, 0));
+  await f.session.readLoop();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], 1); // SSH_MSG_DISCONNECT; no replacement KEXINIT.
+  assert.equal(new DataView(sent[0].buffer, sent[0].byteOffset).getUint32(1), 3);
+  assert.equal(f.session.kexName, 'mlkem768x25519-sha256');
+  assert.equal(f.session.hybridPair, null);
+  assert.equal(f.session.clientPublic, null);
+  assert.deepEqual(f.closes, [4001]);
+  assert.equal(f.messages.at(-1).retryable, false);
+  assert.equal(f.tcpClosed(), true);
+});
+
+test('closing a connection releases all ephemeral key references', () => {
+  const f = fixture();
+  f.session.hybridPair = { kemPrivateKey: {}, x25519PrivateKey: {} };
+  f.session.curvePair = {};
+  f.session.ecdhPair = {};
+  f.session.clientPublic = new Uint8Array(1216);
+  f.session.fail(new SSHKeyExchangeError('Invalid hybrid exchange'), 'read_error');
+  for (const key of ['hybridPair', 'curvePair', 'ecdhPair', 'clientPublic']) assert.equal(f.session[key], null);
+  assert.equal(f.messages.at(-1).retryable, false);
 });

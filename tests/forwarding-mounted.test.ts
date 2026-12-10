@@ -29,7 +29,6 @@ test('mounted proxy rewrites HTML/CSS through real HTMLRewriter and scopes heade
     await build({ entryPoints: [entry], outfile: output, bundle: true, format: 'esm', platform: 'neutral', sourcemap: false });
     const bundleJS = await (await import('node:fs/promises')).readFile(output, 'utf8');
     mf = new Miniflare({ workers: [{ config: {
-      type: 'worker',
       name: 'test',
       compatibilityDate: '2026-07-01',
       manifest: {
