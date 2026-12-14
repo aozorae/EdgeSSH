@@ -2,17 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { concat, encodeString } from '../src/ssh/utils.ts';
 
 // 与 Worker 构建一样解析扩展名省略的导入，在内存中测试真实会话代码。
 const result = await build({
   stdin: {
-    contents: "export * from './src/backend/session.ts'; export { SSHPacketBuilder } from './src/ssh/packet.ts';",
+    contents: "export * from './src/backend/session.ts'; export { KEXInitBuilder } from './src/ssh/kex.ts'; export { SSHPacketBuilder } from './src/ssh/packet.ts';",
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
     loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'neutral', write: false,
 });
-const { SSHSession, SSHAuthDefectError, SSHKeyExchangeError, SSHPacketBuilder } = await import(
+const { KEXInitBuilder, SSHSession, SSHAuthDefectError, SSHKeyExchangeError, SSHPacketBuilder } = await import(
   `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
 );
 
@@ -114,4 +115,34 @@ test('closing a connection releases all ephemeral key references', () => {
   f.session.fail(new SSHKeyExchangeError('Invalid hybrid exchange'), 'read_error');
   for (const key of ['hybridPair', 'curvePair', 'ecdhPair', 'clientPublic']) assert.equal(f.session[key], null);
   assert.equal(f.messages.at(-1).retryable, false);
+});
+
+async function negotiateTransport(c2s: string, s2c: string, outgoing: string, incoming: string) {
+  const { session } = fixture();
+  session.phase = 'kex';
+  session.localKex = KEXInitBuilder.build();
+  session.sendEcdhInit = async () => {};
+  const lists = ['curve25519-sha256', 'ssh-ed25519', c2s, s2c, outgoing, incoming, 'none', 'none', '', ''];
+  const payload = concat(session.localKex.slice(0, 17), ...lists.map(value => encodeString(value)), new Uint8Array(5));
+  await session.handlePacket({ payload });
+  return [session.macC2S, session.macS2C];
+}
+
+test('AEAD ignores disjoint MAC lists only in the corresponding direction', async () => {
+  const gcm = 'aes256-gcm@openssh.com';
+  const ctr = 'aes128-ctr';
+  const unsupported = 'hmac-sha1';
+  const mac = 'hmac-sha2-256';
+  assert.deepEqual(await negotiateTransport(gcm, gcm, unsupported, unsupported), ['none', 'none']);
+  assert.deepEqual(await negotiateTransport(gcm, ctr, unsupported, mac), ['none', mac]);
+  assert.deepEqual(await negotiateTransport(ctr, gcm, mac, unsupported), [mac, 'none']);
+  await assert.rejects(negotiateTransport(ctr, gcm, unsupported, mac), /No common client MAC/);
+  await assert.rejects(negotiateTransport(gcm, ctr, mac, unsupported), /No common server MAC/);
+});
+
+test('CTR prefers EtM and negotiates each SHA-2 variant independently', async () => {
+  const ctr = 'aes256-ctr';
+  const sha256 = 'hmac-sha2-256-etm@openssh.com';
+  const sha512 = 'hmac-sha2-512-etm@openssh.com';
+  assert.deepEqual(await negotiateTransport(ctr, ctr, 'hmac-sha2-256,' + sha512, sha256), [sha512, sha256]);
 });
