@@ -1,4 +1,4 @@
-import { SSHPacket } from '../types.ts';
+import type { SSHPacket } from '../types.ts';
 import { readUint32, writeUint32 } from './utils.ts';
 
 const EMPTY_BUFFER = new Uint8Array(0);
@@ -9,6 +9,8 @@ const MIN_PACKET_LENGTH = 5; // padding_length + at least 4 bytes of padding
 export function nextSequenceNumber(value: number): number {
   return (value + 1) >>> 0;
 }
+
+type PacketMode = 'standard' | 'gcm' | 'etm';
 
 export class SSHPacketParser {
   private chunks: Uint8Array[] = [];
@@ -116,14 +118,14 @@ export class SSHPacketParser {
 
   async nextPacket(blockSize: number, decrypt: (
     data: Uint8Array, seq: number, aad?: Uint8Array, commit?: boolean
-  ) => Uint8Array | Promise<Uint8Array | null> | null, hasAuthTag: boolean = false,
+  ) => Uint8Array | Promise<Uint8Array | null> | null, mode: PacketMode = 'standard',
   macLength: number = 0,
   verifyMac?: (packet: Uint8Array, mac: Uint8Array, seq: number) => boolean | Promise<boolean>): Promise<SSHPacket | null> {
     if (!Number.isInteger(blockSize) || blockSize < 4) {
       throw new Error(`Invalid SSH cipher block size ${blockSize}`);
     }
 
-    if (hasAuthTag) {
+    if (mode !== 'standard') {
       const lengthBytes = this.peekBytes(4);
       if (!lengthBytes) return null;
 
@@ -132,12 +134,11 @@ export class SSHPacketParser {
       if (packetLength > MAX_PACKET_SIZE) {
         throw new Error(`Packet length ${packetLength} exceeds maximum allowed size ${MAX_PACKET_SIZE}`);
       }
-      // RFC 5647 section 7.2 makes packet_length AAD. The remaining
-      // packetLength bytes are the AES-GCM plaintext and must be block-aligned.
+      // GCM and OpenSSH EtM both leave packet_length in the clear.
       if (packetLength % blockSize !== 0) {
         throw new Error(`Authenticated packet length ${packetLength} is not aligned to block size ${blockSize}`);
       }
-      const expectedSize = 4 + packetLength + 16;
+      const expectedSize = 4 + packetLength + (mode === 'etm' ? macLength : 16);
 
       if (this.bufferedLength < expectedSize) return null;
 
@@ -145,8 +146,16 @@ export class SSHPacketParser {
       if (!raw) return null;
 
       const lengthField = raw.subarray(0, 4);
-      const dataToDecrypt = raw.subarray(4);
-      const decrypted = await decrypt(dataToDecrypt, this.seqNum, lengthField, true);
+      const tag = raw.subarray(4 + packetLength);
+      if (mode === 'etm') {
+        // Authenticate sequence || length || ciphertext before advancing CTR.
+        if (!verifyMac || !macLength || !await verifyMac(raw.subarray(0, 4 + packetLength), tag, this.seqNum)) {
+          throw new Error('Invalid packet MAC');
+        }
+      }
+      const decrypted = mode === 'etm'
+        ? await decrypt(raw.subarray(4, 4 + packetLength), this.seqNum, undefined, true)
+        : await decrypt(raw.subarray(4), this.seqNum, lengthField, true);
       if (!decrypted) throw new Error('Authenticated packet decryption failed');
       if (decrypted.length !== packetLength) {
         throw new Error(`Authenticated packet body length ${decrypted.length} does not match packet length ${packetLength}`);
@@ -164,7 +173,7 @@ export class SSHPacketParser {
         length: packetLength,
         paddingLength,
         payload,
-        mac: raw.subarray(4 + packetLength),
+        mac: tag,
       };
     }
 
@@ -237,7 +246,7 @@ export class SSHPacketBuilder {
     blockSize: number,
     encrypt: ((data: Uint8Array, seq: number, aad?: Uint8Array) => Uint8Array | Promise<Uint8Array>) | null,
     seqNum: number,
-    hasAuthTag: boolean = false,
+    mode: PacketMode = 'standard',
     mac?: (packet: Uint8Array, seq: number) => Uint8Array | Promise<Uint8Array>
   ): Promise<Uint8Array> {
     return SSHPacketBuilder.buildWithPayloadWriter(
@@ -246,7 +255,7 @@ export class SSHPacketBuilder {
       blockSize,
       encrypt,
       seqNum,
-      hasAuthTag,
+      mode,
       mac
     );
   }
@@ -257,17 +266,12 @@ export class SSHPacketBuilder {
     blockSize: number,
     encrypt: ((data: Uint8Array, seq: number, aad?: Uint8Array) => Uint8Array | Promise<Uint8Array>) | null,
     seqNum: number,
-    hasAuthTag: boolean = false,
+    mode: PacketMode = 'standard',
     mac?: (packet: Uint8Array, seq: number) => Uint8Array | Promise<Uint8Array>
   ): Promise<Uint8Array> {
     const packetLength = 1 + payloadLength;
-    // For AES-GCM (hasAuthTag), padding aligns the encrypted portion
-    // (padding_length + payload + padding) to blockSize.
-    // The 4-byte packet_length is AAD, NOT part of the encrypted data.
-    // For non-GCM, padding aligns the full packet (4 + data) to blockSize.
-    const alignBase = hasAuthTag
-      ? (1 + payloadLength) % blockSize      // encrypted portion only
-      : (4 + packetLength) % blockSize;        // full packet including length
+    // Only standard SSH framing encrypts the four-byte length.
+    const alignBase = (packetLength + (mode === 'standard' ? 4 : 0)) % blockSize;
     const paddingNeeded = blockSize - (alignBase || blockSize);
     const paddingLength = paddingNeeded < 4
       ? paddingNeeded + blockSize
@@ -285,8 +289,18 @@ export class SSHPacketBuilder {
 
     crypto.getRandomValues(packet.subarray(5 + payloadLength));
 
+    if (mode === 'etm') {
+      if (!encrypt || !mac) throw new Error('EtM requires encryption and a MAC');
+      packet.set(await encrypt(packet.subarray(4), seqNum), 4);
+      const tag = await mac(packet, seqNum);
+      const result = new Uint8Array(packet.length + tag.length);
+      result.set(packet);
+      result.set(tag, packet.length);
+      return result;
+    }
+
     if (encrypt) {
-      if (hasAuthTag) {
+      if (mode === 'gcm') {
         const lengthField = packet.subarray(0, 4);
         const dataToEncrypt = packet.subarray(4);
         const encryptedData = await encrypt(dataToEncrypt, seqNum, lengthField);
