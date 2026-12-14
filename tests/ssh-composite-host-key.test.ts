@@ -6,13 +6,14 @@ import { KEXInitBuilder, filterExtInfo, negotiate, parseKEXInit } from '../src/s
 import { classifyHostKey } from '../src/ssh/host-key.ts';
 import { concat, encodeString } from '../src/ssh/utils.ts';
 
-test('composite host key negotiation is independent of KEX and preserves classical fallback', () => {
+test('composite host key negotiation is independent of KEX and preserves existing host key preference', () => {
   for (const hybrid of [false, true]) {
     const legacy = parseKEXInit(KEXInitBuilder.build(hybrid, false));
     const capable = parseKEXInit(KEXInitBuilder.build(hybrid, true));
     assert.deepEqual(filterExtInfo(capable.kexAlgorithms), filterExtInfo(legacy.kexAlgorithms));
-    assert.deepEqual(capable.hostKeyAlgorithms, [COMPOSITE_HOST_KEY, ...legacy.hostKeyAlgorithms]);
-    assert.equal(negotiate(capable.hostKeyAlgorithms, ['ssh-ed25519', COMPOSITE_HOST_KEY], 'host key'), COMPOSITE_HOST_KEY);
+    assert.deepEqual(capable.hostKeyAlgorithms, [...legacy.hostKeyAlgorithms, COMPOSITE_HOST_KEY]);
+    assert.equal(negotiate(capable.hostKeyAlgorithms, [COMPOSITE_HOST_KEY, 'ssh-ed25519'], 'host key'), 'ssh-ed25519');
+    assert.equal(negotiate(capable.hostKeyAlgorithms, [COMPOSITE_HOST_KEY], 'host key'), COMPOSITE_HOST_KEY);
     assert.equal(negotiate(capable.hostKeyAlgorithms, ['ssh-ed25519'], 'host key'), 'ssh-ed25519');
     assert.equal(negotiate(capable.hostKeyAlgorithms, ['ssh-ed25519', `${COMPOSITE_HOST_KEY}@openssh.com`], 'host key'), 'ssh-ed25519');
   }

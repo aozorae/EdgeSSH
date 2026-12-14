@@ -45,7 +45,7 @@ async function freePort() {
   return port;
 }
 
-async function startOpenSSH(directory, algorithms) {
+async function startOpenSSH(directory, algorithms, transport = []) {
   const port = await freePort();
   const config = join(directory, 'sshd_config');
   await writeFile(config, [
@@ -61,6 +61,7 @@ async function startOpenSSH(directory, algorithms) {
     'UsePAM no',
     'PermitRootLogin prohibit-password',
     'LogLevel DEBUG1',
+    ...transport,
     `KexAlgorithms ${algorithms.join(',')}`,
     '',
   ].join('\n'));
@@ -210,14 +211,18 @@ test(`SSHSession in ${useWorkerd ? 'workerd' : 'Node'} interoperates with OpenSS
       }
     }
 
-    for (const [description, algorithms, expected] of [
+    for (const [description, algorithms, expected, transport] of [
       ['prefers hybrid even when the server lists legacy algorithms first', [...legacy, hybrid], hybrid],
       ['connects when the server requires hybrid', [hybrid], hybrid],
+      ['GCM ignores a disjoint MAC list', [legacy[0]], legacy[0], ['Ciphers aes128-gcm@openssh.com', 'MACs hmac-sha1']],
+      ['CTR with SHA-256 EtM', [legacy[0]], legacy[0], ['Ciphers aes128-ctr', 'MACs hmac-sha2-256-etm@openssh.com']],
+      ['hybrid with CTR and SHA-512 EtM', [hybrid], hybrid, ['Ciphers aes256-ctr', 'MACs hmac-sha2-512-etm@openssh.com']],
+      ['CTR with standard HMAC', [legacy[0]], legacy[0], ['Ciphers aes128-ctr', 'MACs hmac-sha2-256']],
       ['falls back when the server offers only X25519', [legacy[0]], legacy[0]],
       ['falls back when the server offers only P-256', [legacy[1]], legacy[1]],
     ]) {
       await t.test(description, { skip: expected === hybrid && !nativeHybrid ? 'requires Node with native ML-KEM Web Crypto' : false }, async () => {
-        const server = await startOpenSSH(directory, algorithms);
+        const server = await startOpenSSH(directory, algorithms, transport);
         try {
           const result = await connect(server);
           assert.equal(result.code, 1000, JSON.stringify(result.messages));

@@ -41,14 +41,14 @@ import {
 } from '../ssh/algorithms';
 import { ECDHKeyExchange } from '../ssh/kex-ecdh';
 import { Curve25519KeyExchange, type Curve25519KeyPair } from '../ssh/kex-curve25519';
-import { MlKem768X25519KeyExchange, supportsMlKem768, type MlKem768X25519KeyPair } from '../ssh/kex-mlkem768x25519';
+import { MlKem768X25519KeyExchange, type MlKem768X25519KeyPair } from '../ssh/kex-mlkem768x25519';
 import { KeyDerivation } from '../ssh/keys';
 import { SSHAESCTRCipher, SSHAESGCMCipher, SSHHMAC } from '../ssh/crypto';
 import { SSHAuth } from '../ssh/auth';
 import { SSHChannel, type ChannelDataChunk } from '../ssh/channel';
 import { SFTPHandler } from './sftp-handler';
 import { classifyHostKey } from '../ssh/host-key';
-import { COMPOSITE_HOST_KEY, supportsCompositeHostKey, verifyCompositeHostSignature } from '../ssh/host-key-composite';
+import { COMPOSITE_HOST_KEY, verifyCompositeHostSignature } from '../ssh/host-key-composite';
 import { concat, encodeString, encodeUint32, readUint32, toBufferSource } from '../ssh/utils';
 import { ProcessSnapshotSampler } from './process-snapshot-sampler';
 import { PROCESS_MONITOR_COMMAND, PROCESS_SNAPSHOT_MARKER } from './process-monitor-command';
@@ -374,7 +374,7 @@ export class SSHSession {
   }
 
   private async startKex(): Promise<void> {
-    this.localKex = KEXInitBuilder.build(supportsMlKem768(), supportsCompositeHostKey());
+    this.localKex = KEXInitBuilder.build();
     await this.sendPlain(this.localKex);
   }
 
@@ -438,6 +438,7 @@ export class SSHSession {
     }
     if (type === SSH_MSG_KEXINIT) {
       if (this.encryptor) throw new Error('SSH rekey is not supported by this terminal session');
+      if (this.remoteKex) throw new SSHKeyExchangeError('Duplicate SSH KEXINIT');
       this.remoteKex = payload;
       const client = parseKEXInit(this.localKex!);
       const server = parseKEXInit(payload);
@@ -457,12 +458,11 @@ export class SSHSession {
         throw new Error('SSH compression is not supported');
       }
       this.status('kex_negotiated', this.kexName);
-      await this.sendEcdhInit();
-      return;
     }
-    if (type === SSH_MSG_KEX_ECDH_REPLY) {
+    if (type === SSH_MSG_KEXINIT || type === SSH_MSG_KEX_ECDH_REPLY) {
       try {
-        await this.handleEcdhReply(payload);
+        if (type === SSH_MSG_KEXINIT) await this.sendEcdhInit();
+        else await this.handleEcdhReply(payload);
       } catch (error) {
         if (this.kexName === KEX_ALGORITHM_MLKEM768X25519_SHA256) {
           // RFC 4253 / RFC 10042: SSH_DISCONNECT_KEY_EXCHANGE_FAILED (3).
@@ -480,7 +480,7 @@ export class SSHSession {
         }
         throw error;
       } finally {
-        this.clearEphemeralKeys();
+        if (type === SSH_MSG_KEX_ECDH_REPLY) this.clearEphemeralKeys();
       }
       return;
     }

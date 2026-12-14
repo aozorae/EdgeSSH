@@ -146,3 +146,27 @@ test('CTR prefers EtM and negotiates each SHA-2 variant independently', async ()
   const sha512 = 'hmac-sha2-512-etm@openssh.com';
   assert.deepEqual(await negotiateTransport(ctr, ctr, 'hmac-sha2-256,' + sha512, sha256), [sha512, sha256]);
 });
+
+test('a second KEXINIT cannot replace a negotiated hybrid exchange', async () => {
+  const { session } = fixture();
+  session.phase = 'kex';
+  session.localKex = KEXInitBuilder.build(true);
+  session.sendEcdhInit = async () => {};
+  await session.handlePacket({ payload: KEXInitBuilder.build(true) });
+  await assert.rejects(session.handlePacket({ payload: KEXInitBuilder.build(false) }), SSHKeyExchangeError);
+  assert.equal(session.kexName, 'mlkem768x25519-sha256');
+});
+
+test('hybrid initialization failure stops retries before any credentials are sent', async () => {
+  const f = fixture();
+  f.session.phase = 'kex';
+  f.session.localKex = KEXInitBuilder.build(true);
+  f.session.sendEcdhInit = async () => { throw new Error('Key generation failed'); };
+  const sent: number[] = [];
+  f.session.sendPlain = async (payload: Uint8Array) => { sent.push(payload[0]); };
+  f.push(await SSHPacketBuilder.build(KEXInitBuilder.build(true), 8, null, 0));
+  await f.session.readLoop();
+  assert.deepEqual(sent, [1]);
+  assert.deepEqual(f.closes, [4001]);
+  assert.equal(f.messages.at(-1).retryable, false);
+});

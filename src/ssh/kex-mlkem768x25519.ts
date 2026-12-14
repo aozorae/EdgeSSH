@@ -38,7 +38,9 @@ export async function encodeMlKem768X25519Secret(kemSecret: Uint8Array, x25519Se
     throw new Error('Invalid hybrid key exchange secret length');
   }
   // RFC 10042: SSH string, not mpint. Use this same encoding for H and the KDF.
-  const combined = toBufferSource(concat(kemSecret, x25519Secret));
+  const combined = new Uint8Array(2 * SECRET_LENGTH);
+  combined.set(kemSecret);
+  combined.set(x25519Secret, SECRET_LENGTH);
   try {
     return encodeString(new Uint8Array(await crypto.subtle.digest('SHA-256', combined)));
   } finally { combined.fill(0); }
