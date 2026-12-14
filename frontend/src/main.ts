@@ -1600,6 +1600,10 @@ function handleServerMessage(message: ServerMessage): void {
     return;
   }
   if (type === 'status') {
+    if (message.event === 'kex_negotiated' && message.message) {
+      event(bilingual(`密钥交换算法（KEX）：${message.message}`, `Key exchange algorithm (KEX): ${message.message}`), 'protocol');
+      return;
+    }
     const text = bilingualServerMessage(message.message, message.event, 'SSH handshake in progress');
     event(text, message.event ?? 'status');
     updateConnectionStatus(messageTranslation(text));

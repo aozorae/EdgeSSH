@@ -1,13 +1,16 @@
-import { SSH_MSG_KEXINIT, KEXInitMessage } from '../types.ts';
+import { SSH_MSG_KEXINIT, type KEXInitMessage } from '../types.ts';
 import {
   SUPPORTED_ENCRYPTION_ALGORITHMS,
+  KEX_ALGORITHM_MLKEM768X25519_SHA256,
   SUPPORTED_KEX_ALGORITHMS,
   SUPPORTED_MAC_ALGORITHMS
 } from './algorithms.ts';
 import { concat } from './utils.ts';
+import { COMPOSITE_HOST_KEY, supportsCompositeHostKey } from './host-key-composite.ts';
+import { supportsMlKem768 } from './kex-mlkem768x25519.ts';
 
 export class KEXInitBuilder {
-  static build(): Uint8Array {
+  static build(enableMlKem768 = supportsMlKem768(), enableCompositeHostKey = supportsCompositeHostKey()): Uint8Array {
     const parts: Uint8Array[] = [];
 
     parts.push(new Uint8Array([SSH_MSG_KEXINIT]));
@@ -17,8 +20,10 @@ export class KEXInitBuilder {
     parts.push(cookie);
 
     const algorithmLists = [
-      ['ext-info-c', ...SUPPORTED_KEX_ALGORITHMS].join(','),
-      'ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256',
+      ['ext-info-c', ...(enableMlKem768 ? [KEX_ALGORITHM_MLKEM768X25519_SHA256] : []), ...SUPPORTED_KEX_ALGORITHMS].join(','),
+      // Keep existing host-key preferences stable for saved fingerprints.
+      'ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256' +
+        (enableCompositeHostKey ? `,${COMPOSITE_HOST_KEY}` : ''),
       SUPPORTED_ENCRYPTION_ALGORITHMS.join(','),
       SUPPORTED_ENCRYPTION_ALGORITHMS.join(','),
       SUPPORTED_MAC_ALGORITHMS.join(','),

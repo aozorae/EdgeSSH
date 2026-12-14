@@ -1,6 +1,7 @@
 name = "edgessh"
 main = "src/worker.ts"
 compatibility_date = "2026-07-01"
+compatibility_flags = ["webcrypto_modern_algorithms"]
 workers_dev = true
 preview_urls = false
 logpush = false
