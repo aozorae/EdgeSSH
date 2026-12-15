@@ -66,3 +66,31 @@ test('主机列表编辑打开正确弹窗并回填资料', async ({ page }) => 
   await page.getByRole('button', { name: '编辑 Tokyo production' }).click();
   await expect(editor).toBeVisible();
 });
+
+test('首页图标循环切换配色，暂停的地球也同步更新，刷新后保留选择', async ({ page }) => {
+  await dashboardFixture(page);
+  const toggle = page.getByRole('button', { name: '切换首页配色' });
+  const canvas = page.locator('#host-globe canvas');
+  const terminalTheme = await page.locator('html').getAttribute('data-theme');
+  const background = () => page.locator('#dashboard').evaluate(el => getComputedStyle(el).backgroundColor);
+  const globe = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  await expect(toggle).toHaveText('');
+  await expect(canvas).toBeVisible();
+  expect(await background()).toBe('rgb(8, 11, 16)');
+  await page.locator('#pause-globe').click();
+  const before = await globe();
+  await toggle.click();
+  expect(await background()).toBe('rgb(16, 16, 17)');
+  expect(await globe()).not.toBe(before);
+  await expect(page.locator('#pause-globe')).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await page.reload();
+  await expect(toggle).toBeVisible();
+  expect(await background()).toBe('rgb(9, 15, 30)');
+  await toggle.click();
+  expect(await background()).toBe('rgb(250, 251, 253)');
+  await toggle.click();
+  expect(await background()).toBe('rgb(8, 11, 16)');
+  expect(await page.locator('html').getAttribute('data-theme')).toBe(terminalTheme);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

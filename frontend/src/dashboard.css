@@ -19,11 +19,73 @@
   --home-display: "Segoe UI Variable Display", "Segoe UI", "PingFang SC", sans-serif;
   --home-mono: "Cascadia Code", Consolas, monospace;
 }
+/* Keep the shared workspace and terminal palettes independent of the overview. */
+body[data-view='dashboard'][data-dashboard-palette]:not([data-dashboard-palette='white']) {
+  --home-danger: #ff9088;
+  --home-success: #69e6b4;
+  --home-shadow: #0004;
+  --home-overlay: #030609a6;
+  --home-scheme: dark;
+}
+body[data-view='dashboard'][data-dashboard-palette='mint'] {
+  --home-bg: #080b10;
+  --home-surface: #111820;
+  --home-ink: #e1ebef;
+  --home-muted: #97aab7;
+  --home-line: #24323e;
+  --home-accent: #69e6b4;
+  --home-accent-hover: #94f2ca;
+  --home-accent-soft: #142e29;
+}
+body[data-view='dashboard'][data-dashboard-palette='orange'] {
+  --home-bg: #101011;
+  --home-surface: #19191b;
+  --home-ink: #f3f2ef;
+  --home-muted: #afaead;
+  --home-line: #313134;
+  --home-accent: #ff804d;
+  --home-accent-hover: #ff996e;
+  --home-accent-soft: #38251f;
+}
+body[data-view='dashboard'][data-dashboard-palette='blue'] {
+  --home-bg: #090f1e;
+  --home-surface: #111c31;
+  --home-ink: #e5ecff;
+  --home-muted: #9faecd;
+  --home-line: #233555;
+  --home-accent: #7aaaff;
+  --home-accent-hover: #a5c8ff;
+  --home-accent-soft: #192e50;
+}
+
+#dashboard #dashboard-theme {
+  display: none;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  margin-right: 6px;
+  border-radius: 8px;
+  color: var(--home-muted);
+  background: transparent;
+}
+body[data-view='dashboard'] #dashboard #dashboard-theme { display: grid; }
+#dashboard #dashboard-theme:hover { color: var(--home-ink); background: var(--home-line); }
+#dashboard #dashboard-theme svg { width: 18px; height: 18px; stroke-width: 1.8; }
+#dashboard #dashboard-theme:active svg { transform: rotate(30deg); }
+@media (max-width: 600px) {
+  #dashboard #dashboard-theme { width: 42px; height: 42px; margin-right: 0; }
+}
+body[data-view='dashboard'] .account-avatar { color: var(--home-accent-hover); background: var(--home-accent-soft); }
+#dashboard .host-row .connect-host { color: var(--home-accent-hover); background: var(--home-accent-soft); border-color: transparent; }
+#dashboard .host-row .connect-host:hover { border-color: currentColor; }
+
 html, body { overflow-x: clip; }
 body[data-view='dashboard'] { overflow-y: auto; background: var(--home-bg); }
 #dashboard {
   min-height: 100dvh; color: var(--home-ink); background: var(--home-bg);
-  font-family: var(--home-font); font-size: 14px; line-height: 1.5; color-scheme: light;
+  font-family: var(--home-font); font-size: 14px; line-height: 1.5; color-scheme: var(--home-scheme, light);
 }
 #dashboard svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 #dashboard button { border: 0; font: inherit; cursor: pointer; transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease; }

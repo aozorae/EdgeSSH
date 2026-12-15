@@ -21,6 +21,9 @@ interface DashboardActions {
   leaveWorkspace(force?: boolean): Promise<boolean>;
 }
 
+const paletteKey = 'workers-webssh.dashboardPalette';
+const palettes = ['mint', 'orange', 'blue', 'white'] as const;
+
 const icons = {
   home: '<path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/>',
   server: '<rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01M15 6.5h2M15 17.5h2"/>',
@@ -57,7 +60,11 @@ export class Dashboard {
         <a class="home-brand" href="/" aria-label="EdgeSSH 首页"><span class="brand-chevron">›_</span>Edge<span>SSH</span></a>
         <label class="home-search">${icon('search')}<input id="host-search" type="search" placeholder="搜索主机、分组或 IP 地址" aria-label="搜索主机"><kbd>Ctrl K</kbd></label>
         <button class="home-button primary header-add" data-add>＋ 新建主机</button>
-        <div class="home-account"><span class="account-avatar">A</span><span id="account-label">验证身份中</span><a id="account-action" href="/auth/login" title="管理员登录">登录</a></div>
+        <div class="home-account">
+          <button id="dashboard-theme" type="button" aria-label="切换首页配色">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42" /></svg>
+          </button>
+          <span class="account-avatar">A</span><span id="account-label">验证身份中</span><a id="account-action" href="/auth/login" title="管理员登录">登录</a></div>
       </header>
       <div class="home-layout">
         <nav class="home-rail" aria-label="主导航">
@@ -121,6 +128,7 @@ export class Dashboard {
           <div class="dialog-actions"><button class="home-button close-dialog" type="button">取消</button><button class="home-button" id="test-cloud-host" type="button">测试连接</button><button class="home-button primary" id="save-cloud-host" type="submit">加密保存</button></div>
         </form>
       </dialog>`;
+    this.setupPalette();
     document.body.prepend(this.root);
     this.get('.home-layout').append(this.actions.files.root);
     this.get('.home-layout').append(this.actions.snippets.page);
@@ -209,6 +217,25 @@ export class Dashboard {
     this.show();
   }
 
+  private setupPalette(): void {
+    let index = 0;
+    try {
+      const saved = localStorage.getItem(paletteKey);
+      index = Math.max(0, palettes.findIndex(value => value === saved));
+    } catch { /* Storage can be disabled. */ }
+
+    const apply = () => {
+      document.body.dataset.dashboardPalette = palettes[index];
+      this.globe?.refreshColors();
+    };
+    apply();
+    this.get('#dashboard-theme').addEventListener('click', () => {
+      index = (index + 1) % palettes.length;
+      apply();
+      try { localStorage.setItem(paletteKey, palettes[index]); } catch { /* Keep the selection for this page. */ }
+    });
+  }
+
   private get<T extends HTMLElement = HTMLElement>(selector: string): T { return this.root.querySelector<T>(selector)!; }
   private field(name: string): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
     return this.form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -267,6 +294,7 @@ export class Dashboard {
     this.selectNavigation('rail-overview');
     document.getElementById('app')!.hidden = true;
     document.body.dataset.view = 'dashboard';
+    this.globe?.refreshColors();
     this.globe?.setActive(!this.paused);
   }
 
