@@ -188,15 +188,15 @@ export class Dashboard {
     });
     this.get('#test-cloud-host').addEventListener('click', () => void this.test());
     this.form.addEventListener('submit', (event) => { event.preventDefault(); void this.save(); });
-    this.get('#pause-globe').addEventListener('click', () => {
-      // Initial and resumed both follow system settings but offer different next actions.
+    const rotationButton = this.get('#pause-globe');
+    rotationButton.addEventListener('click', () => {
+      // 初始和继续都遵循系统偏好，只有明确选择强制旋转后才忽略减少动画设置。
       this.rotation = this.rotation === 'paused' ? 'resumed'
         : this.rotation === 'resumed' ? 'forced' : 'paused';
-      this.get('#pause-globe').setAttribute('aria-pressed', String(this.paused));
-      this.get('#pause-globe').textContent = this.paused ? '继续旋转'
+      rotationButton.setAttribute('aria-pressed', String(this.paused));
+      rotationButton.textContent = this.paused ? '继续旋转'
         : this.rotation === 'resumed' ? '强制旋转' : '暂停旋转';
-      this.globe?.setForced(this.rotation === 'forced');
-      this.globe?.setActive(!this.paused);
+      this.updateGlobeRotation();
     });
     document.addEventListener('keydown', (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && this.isHome && !this.dialog.open) {
@@ -222,12 +222,18 @@ export class Dashboard {
     this.show();
   }
 
+  private updateGlobeRotation(): void {
+    this.globe?.setActive(this.isHome && !this.paused, this.rotation === 'forced');
+  }
+
   private setupPalette(): void {
-    let index = 0;
+    // 首次进入时匹配终端明暗，用户主动选择过首页配色后则各自独立。
+    let index = document.documentElement.dataset.theme === 'light' ? palettes.indexOf('white') : 0;
     try {
       const saved = localStorage.getItem(paletteKey);
-      index = Math.max(0, palettes.findIndex(value => value === saved));
-    } catch { /* Storage can be disabled. */ }
+      const savedIndex = palettes.findIndex(value => value === saved);
+      if (savedIndex >= 0) index = savedIndex;
+    } catch { /* 禁用存储时沿用终端明暗。 */ }
 
     const apply = () => {
       document.body.dataset.dashboardPalette = palettes[index];
@@ -237,7 +243,7 @@ export class Dashboard {
     this.get('#dashboard-theme').addEventListener('click', () => {
       index = (index + 1) % palettes.length;
       apply();
-      try { localStorage.setItem(paletteKey, palettes[index]); } catch { /* Keep the selection for this page. */ }
+      try { localStorage.setItem(paletteKey, palettes[index]); } catch { /* 无法持久化时仍保留本页配色。 */ }
     });
   }
 
@@ -265,8 +271,7 @@ export class Dashboard {
       const { HostGlobe } = await import('./globe');
       this.globe = new HostGlobe(this.get('#host-globe'), (host) => void this.connectHost(host));
       this.globe.setHosts(this.hosts);
-      this.globe.setForced(this.rotation === 'forced');
-      this.globe.setActive(this.isHome && !this.paused);
+      this.updateGlobeRotation();
     } catch { this.get('#host-globe').textContent = '地图暂不可用，请从主机列表连接。'; }
   }
 
@@ -301,7 +306,7 @@ export class Dashboard {
     document.getElementById('app')!.hidden = true;
     document.body.dataset.view = 'dashboard';
     this.globe?.refreshColors();
-    this.globe?.setActive(!this.paused);
+    this.updateGlobeRotation();
   }
 
   openWorkspace(): void {

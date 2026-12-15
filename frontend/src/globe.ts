@@ -21,7 +21,6 @@ export class HostGlobe {
   private last = 0;
   private active = false;
   private forced = false;
-  private paused = false;
   private dragging = false;
   private pointerX = 0;
   private size = 0;
@@ -60,10 +59,6 @@ export class HostGlobe {
     const release = () => { this.dragging = false; };
     this.canvas.addEventListener('pointerup', release);
     this.canvas.addEventListener('pointercancel', release);
-    root.addEventListener('pointerenter', () => { this.paused = true; });
-    root.addEventListener('pointerleave', () => { this.paused = false; });
-    root.addEventListener('focusin', () => { this.paused = true; });
-    root.addEventListener('focusout', () => { this.paused = false; });
     document.addEventListener('visibilitychange', () => this.schedule());
     this.motion.addEventListener('change', () => this.schedule());
   }
@@ -95,8 +90,11 @@ export class HostGlobe {
     this.draw();
   }
 
-  setActive(active: boolean): void { this.active = active; this.schedule(); }
-  setForced(forced: boolean): void { this.forced = forced; }
+  setActive(active: boolean, forced = false): void {
+    this.active = active;
+    this.forced = forced;
+    this.schedule();
+  }
 
   private schedule(): void {
     cancelAnimationFrame(this.frame);
@@ -109,7 +107,9 @@ export class HostGlobe {
     if (this.last && time - this.last < 32) { this.frame = requestAnimationFrame(this.tick); return; }
     const delta = this.last ? Math.min(time - this.last, 100) : 0;
     this.last = time;
-    if ((this.forced || !this.paused) && !this.dragging) this.angle += delta * AUTO_ROTATION_SPEED;
+    // 强制旋转时可在画布上继续转动，但要让鼠标或键盘选中的主机停在原位。
+    const hovering = this.root.matches(':hover') && !(this.forced && this.canvas.matches(':hover'));
+    if (!hovering && !this.dragging && !this.root.matches(':focus-within')) this.angle += delta * AUTO_ROTATION_SPEED;
     this.draw();
     this.frame = requestAnimationFrame(this.tick);
   };

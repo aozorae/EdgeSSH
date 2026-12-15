@@ -80,12 +80,13 @@ test('发送后自动清空仅作用于发送全部，偏好在刷新后保留',
   expect(input()).toHaveLength(count);
   await menu.click();
 
-  await editor.fill('echo ok');
+  const draft = 'echo first\necho ok';
+  await editor.fill(draft);
   await menu.click();
   await page.locator('[data-command-send="line"]').click();
-  await expect(editor).toHaveValue('echo ok');
+  await expect(editor).toHaveValue(draft);
   await page.locator('#command-editor-insert').click();
-  await expect(editor).toHaveValue('echo ok');
+  await expect(editor).toHaveValue(draft);
   await menu.click();
   await page.locator('[data-command-send="all"]').click();
   await expect(editor).toHaveValue('');
@@ -100,6 +101,11 @@ test('发送后自动清空仅作用于发送全部，偏好在刷新后保留',
     await expect.poll(() => input().length).toBe(before + 1);
     expect(input().at(-1)?.data).toBe('pwd\r');
   }
+  await editor.fill(draft);
+  await fixture.sshSockets[0].close({ code: 4001, reason: 'SSH session failed' });
+  await expect(send).toBeDisabled();
+  await editor.press('Control+Enter');
+  await expect(editor).toHaveValue(draft);
   await page.reload();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 });

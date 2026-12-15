@@ -90,11 +90,11 @@ export function createTerminalTools(options: TerminalToolsOptions): TerminalTool
   const storageKey = 'workers-webssh.commandAutoClear';
   try {
     autoClear.setAttribute('aria-checked', String(localStorage.getItem(storageKey) === 'true'));
-  } catch { /* Storage can be disabled. */ }
+  } catch { /* 浏览器禁止存储时保留默认值，避免意外清空草稿。 */ }
   autoClear.addEventListener('click', () => {
     const next = String(autoClear.getAttribute('aria-checked') !== 'true');
     autoClear.setAttribute('aria-checked', next);
-    try { localStorage.setItem(storageKey, next); } catch { /* Keep the preference for this page. */ }
+    try { localStorage.setItem(storageKey, next); } catch { /* 无法持久化时，本页仍按选项生效。 */ }
   });
   let connected = false;
   let modifiers = { ctrl: false, alt: false };
@@ -143,6 +143,7 @@ export function createTerminalTools(options: TerminalToolsOptions): TerminalTool
     const payload = commandPayload(mode === 'line' ? currentLine(textarea) : textarea.value);
     if (!connected || !payload) return;
     resetModifiers();
+    // 连接可能在编辑期间断开，只有写入 WebSocket 后才允许清空整份草稿。
     if (!options.send(payload)) return;
     if (mode === 'all' && autoClear.getAttribute('aria-checked') === 'true') {
       textarea.value = '';

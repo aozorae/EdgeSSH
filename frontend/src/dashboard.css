@@ -19,7 +19,7 @@
   --home-display: "Segoe UI Variable Display", "Segoe UI", "PingFang SC", sans-serif;
   --home-mono: "Cascadia Code", Consolas, monospace;
 }
-/* Keep the shared workspace and terminal palettes independent of the overview. */
+/* 其他页面也复用首页变量，限定视图以免切换配色时影响终端和文件页。 */
 body[data-view='dashboard'][data-dashboard-palette]:not([data-dashboard-palette='white']) {
   --home-danger: #ff9088;
   --home-success: #69e6b4;
