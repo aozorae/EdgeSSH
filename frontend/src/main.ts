@@ -1641,9 +1641,10 @@ async function handleSocketData(data: string | ArrayBuffer | Blob, activeSocket:
   else terminal.write(decoder.decode(bytes, { stream: true }));
 }
 
-function sendTerminalData(data: string): void {
-  if (socket?.readyState !== WebSocket.OPEN || connectionState !== 'connected' || !data) return;
+function sendTerminalData(data: string): boolean {
+  if (socket?.readyState !== WebSocket.OPEN || connectionState !== 'connected' || !data) return false;
   socket.send(JSON.stringify({ type: 'input', data }));
+  return true;
 }
 
 function failActiveConnection(activeSocket: WebSocket | null, closeReason: string, displayReason: LocalizedMessage): void {

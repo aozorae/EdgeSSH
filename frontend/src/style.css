@@ -1685,7 +1685,39 @@ button:disabled {
   font-size: 11px;
 }
 
-.command-send-options button:hover {
+.command-send-options [role="separator"] {
+  margin: 4px;
+  border-top: 1px solid var(--term-control-border);
+}
+
+.command-send-options [role="menuitemcheckbox"] {
+  white-space: nowrap;
+}
+
+.command-send-options [role="menuitemcheckbox"]::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1;
+  margin-right: 6px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.command-send-options [aria-checked="true"]::before {
+  content: "✓";
+  color: var(--term-accent-text);
+}
+
+.command-send-options button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.command-send-options button:hover:not(:disabled) {
   background: var(--term-hover);
   color: var(--term-accent-text);
 }

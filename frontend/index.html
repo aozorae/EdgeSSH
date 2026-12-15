@@ -398,10 +398,12 @@
                     <button id="command-editor-insert" class="command-editor-action" type="button" disabled data-i18n-zh="插入终端" data-i18n-en="Insert into terminal" title="插入到当前提示符但不执行" data-i18n-title-zh="插入到当前提示符但不执行" data-i18n-title-en="Insert at the current prompt without running">插入终端</button>
                     <div class="command-send-group">
                       <button id="command-editor-send" class="command-editor-send" type="button" disabled data-i18n-zh="发送" data-i18n-en="Send">发送</button>
-                      <button id="command-editor-send-menu" class="command-editor-send-menu" type="button" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="command-send-options" aria-label="选择发送方式" data-i18n-aria-label-zh="选择发送方式" data-i18n-aria-label-en="Choose send mode">▾</button>
+                      <button id="command-editor-send-menu" class="command-editor-send-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="command-send-options" aria-label="选择发送方式" data-i18n-aria-label-zh="选择发送方式" data-i18n-aria-label-en="Choose send mode">▾</button>
                       <div id="command-send-options" class="command-send-options" role="menu" hidden>
                         <button type="button" role="menuitem" data-command-send="all" data-i18n-zh="发送全部" data-i18n-en="Send all">发送全部</button>
                         <button type="button" role="menuitem" data-command-send="line" data-i18n-zh="发送当前行" data-i18n-en="Send current line">发送当前行</button>
+                        <div role="separator"></div>
+                        <button type="button" id="command-auto-clear" role="menuitemcheckbox" aria-checked="false" data-i18n-zh="发送后自动清空" data-i18n-en="Clear after sending" title="仅发送全部时清空" data-i18n-title-zh="仅发送全部时清空" data-i18n-title-en="Only clear after sending all commands">发送后自动清空</button>
                       </div>
                     </div>
                   </footer>

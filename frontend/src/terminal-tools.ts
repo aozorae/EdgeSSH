@@ -38,7 +38,7 @@ export function applyTerminalModifiers(data: string, modifiers: TerminalModifier
 }
 
 interface TerminalToolsOptions {
-  send(data: string): void;
+  send(data: string): boolean;
   focusTerminal(): void;
   refitTerminal(): void;
   localize(zh: string, en: string): string;
@@ -85,6 +85,17 @@ export function createTerminalTools(options: TerminalToolsOptions): TerminalTool
   const sendButton = byId<HTMLButtonElement>('command-editor-send');
   const sendMenuButton = byId<HTMLButtonElement>('command-editor-send-menu');
   const sendOptions = byId<HTMLElement>('command-send-options');
+  const sendItems = sendOptions.querySelectorAll<HTMLButtonElement>('[data-command-send]');
+  const autoClear = byId<HTMLButtonElement>('command-auto-clear');
+  const storageKey = 'workers-webssh.commandAutoClear';
+  try {
+    autoClear.setAttribute('aria-checked', String(localStorage.getItem(storageKey) === 'true'));
+  } catch { /* Storage can be disabled. */ }
+  autoClear.addEventListener('click', () => {
+    const next = String(autoClear.getAttribute('aria-checked') !== 'true');
+    autoClear.setAttribute('aria-checked', next);
+    try { localStorage.setItem(storageKey, next); } catch { /* Keep the preference for this page. */ }
+  });
   let connected = false;
   let modifiers = { ctrl: false, alt: false };
 
@@ -112,7 +123,7 @@ export function createTerminalTools(options: TerminalToolsOptions): TerminalTool
     for (const button of modifierButtons) button.disabled = !connected;
     insertButton.disabled = !connected || !hasCommand;
     sendButton.disabled = !connected || !hasCommand;
-    sendMenuButton.disabled = !connected || !hasCommand;
+    sendItems.forEach(item => { item.disabled = sendButton.disabled; });
   };
 
   const setEditorOpen = (open: boolean) => {
@@ -128,11 +139,16 @@ export function createTerminalTools(options: TerminalToolsOptions): TerminalTool
     requestAnimationFrame(options.refitTerminal);
   };
 
-  const sendCommand = (value: string) => {
-    const payload = commandPayload(value);
+  const sendCommand = (mode: 'all' | 'line') => {
+    const payload = commandPayload(mode === 'line' ? currentLine(textarea) : textarea.value);
     if (!connected || !payload) return;
     resetModifiers();
-    options.send(payload);
+    if (!options.send(payload)) return;
+    if (mode === 'all' && autoClear.getAttribute('aria-checked') === 'true') {
+      textarea.value = '';
+      updateActions();
+      setSendMenuOpen(false);
+    }
     options.focusTerminal();
   };
 
@@ -165,7 +181,7 @@ export function createTerminalTools(options: TerminalToolsOptions): TerminalTool
   textarea.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      sendCommand(textarea.value);
+      sendCommand('all');
     }
   });
   clearButton.addEventListener('click', () => {
@@ -180,13 +196,13 @@ export function createTerminalTools(options: TerminalToolsOptions): TerminalTool
     options.send(insertion);
     options.focusTerminal();
   });
-  sendButton.addEventListener('click', () => sendCommand(textarea.value));
+  sendButton.addEventListener('click', () => sendCommand('all'));
   sendMenuButton.addEventListener('click', () => setSendMenuOpen(sendOptions.hidden));
   sendOptions.addEventListener('click', (event) => {
     const item = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-command-send]');
     if (!item) return;
     setSendMenuOpen(false);
-    sendCommand(item.dataset.commandSend === 'line' ? currentLine(textarea) : textarea.value);
+    sendCommand(item.dataset.commandSend === 'line' ? 'line' : 'all');
   });
   document.addEventListener('click', (event) => {
     if (!sendOptions.hidden && !(event.target as HTMLElement).closest('.command-send-group')) setSendMenuOpen(false);

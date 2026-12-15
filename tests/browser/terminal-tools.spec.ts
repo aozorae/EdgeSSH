@@ -56,3 +56,50 @@ test('移动端工具栏横向滚动且页面不产生横向溢出', async ({ pa
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('terminal-tools-mobile.png'), fullPage: true });
 });
+
+test('发送后自动清空仅作用于发送全部，偏好在刷新后保留', async ({ page }) => {
+  const fixture = await fileFixture(page);
+  await connectFiles(page);
+  await page.locator('#files-terminal').click();
+  const editor = page.locator('#command-editor-input');
+  const menu = page.locator('#command-editor-send-menu');
+  const toggle = page.locator('#command-auto-clear');
+  const send = page.locator('#command-editor-send');
+  const input = () => fixture.calls.filter(call => call.type === 'input');
+  await editor.fill('pwd');
+  await send.click();
+  await expect(editor).toHaveValue('pwd');
+
+  await editor.fill('');
+  await menu.click();
+  await expect(page.locator('[data-command-send="all"]')).toBeDisabled();
+  await expect(toggle).not.toBeChecked();
+  const count = input().length;
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  expect(input()).toHaveLength(count);
+  await menu.click();
+
+  await editor.fill('echo ok');
+  await menu.click();
+  await page.locator('[data-command-send="line"]').click();
+  await expect(editor).toHaveValue('echo ok');
+  await page.locator('#command-editor-insert').click();
+  await expect(editor).toHaveValue('echo ok');
+  await menu.click();
+  await page.locator('[data-command-send="all"]').click();
+  await expect(editor).toHaveValue('');
+  await expect(send).toBeDisabled();
+
+  for (const action of ['click', 'Control+Enter', 'Meta+Enter']) {
+    await editor.fill('pwd');
+    const before = input().length;
+    if (action === 'click') await send.click();
+    else await editor.press(action);
+    await expect(editor).toHaveValue('');
+    await expect.poll(() => input().length).toBe(before + 1);
+    expect(input().at(-1)?.data).toBe('pwd\r');
+  }
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+});
