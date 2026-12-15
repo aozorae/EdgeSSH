@@ -45,7 +45,8 @@ export class Dashboard {
   private editing?: CloudHost;
   private busy = false;
   private isHome = true;
-  private paused = false;
+  private rotation: 'initial' | 'paused' | 'resumed' | 'forced' = 'initial';
+  private get paused(): boolean { return this.rotation === 'paused'; }
   private authenticated = false;
   private returnFocus?: HTMLElement;
   private readonly dialog: HTMLDialogElement;
@@ -188,9 +189,13 @@ export class Dashboard {
     this.get('#test-cloud-host').addEventListener('click', () => void this.test());
     this.form.addEventListener('submit', (event) => { event.preventDefault(); void this.save(); });
     this.get('#pause-globe').addEventListener('click', () => {
-      this.paused = !this.paused;
+      // Initial and resumed both follow system settings but offer different next actions.
+      this.rotation = this.rotation === 'paused' ? 'resumed'
+        : this.rotation === 'resumed' ? 'forced' : 'paused';
       this.get('#pause-globe').setAttribute('aria-pressed', String(this.paused));
-      this.get('#pause-globe').textContent = this.paused ? '继续旋转' : '暂停旋转';
+      this.get('#pause-globe').textContent = this.paused ? '继续旋转'
+        : this.rotation === 'resumed' ? '强制旋转' : '暂停旋转';
+      this.globe?.setForced(this.rotation === 'forced');
       this.globe?.setActive(!this.paused);
     });
     document.addEventListener('keydown', (event) => {
@@ -260,6 +265,7 @@ export class Dashboard {
       const { HostGlobe } = await import('./globe');
       this.globe = new HostGlobe(this.get('#host-globe'), (host) => void this.connectHost(host));
       this.globe.setHosts(this.hosts);
+      this.globe.setForced(this.rotation === 'forced');
       this.globe.setActive(this.isHome && !this.paused);
     } catch { this.get('#host-globe').textContent = '地图暂不可用，请从主机列表连接。'; }
   }

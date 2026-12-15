@@ -19,6 +19,43 @@ async function dashboardFixture(page: Page) {
   await page.goto('/');
 }
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`地球旋转按钮循环并遵循系统偏好：${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await dashboardFixture(page);
+    const button = page.locator('#pause-globe');
+    const canvas = page.locator('#host-globe canvas');
+    await expect(canvas).toBeVisible();
+    await button.scrollIntoViewIfNeeded();
+    const snapshot = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    const checkMotion = async (moving: boolean) => {
+      const before = await snapshot();
+      if (moving) {
+        await expect.poll(async () => (await snapshot()) !== before).toBe(true);
+      } else {
+        // Sample after several animation frames to detect an unintended restart.
+        await page.waitForTimeout(250);
+        expect(await snapshot()).toBe(before);
+      }
+    };
+    await expect(button).toHaveText('暂停旋转');
+    await checkMotion(reducedMotion === 'no-preference');
+    await button.click();
+    await expect(button).toHaveText('继续旋转');
+    await checkMotion(false);
+    await button.click();
+    await expect(button).toHaveText('强制旋转');
+    await checkMotion(reducedMotion === 'no-preference');
+    await button.click();
+    await expect(button).toHaveText('暂停旋转');
+    await canvas.hover();
+    await checkMotion(true);
+    await button.click();
+    await expect(button).toHaveText('继续旋转');
+    await checkMotion(false);
+  });
+}
+
 test('侧栏仅保留总览主机入口，切换后仍可搜索和添加主机', async ({ page }) => {
   await dashboardFixture(page);
 

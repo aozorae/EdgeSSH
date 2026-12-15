@@ -20,6 +20,7 @@ export class HostGlobe {
   private frame = 0;
   private last = 0;
   private active = false;
+  private forced = false;
   private paused = false;
   private dragging = false;
   private pointerX = 0;
@@ -95,12 +96,12 @@ export class HostGlobe {
   }
 
   setActive(active: boolean): void { this.active = active; this.schedule(); }
-  setPaused(paused: boolean): void { this.active = !paused; this.schedule(); }
+  setForced(forced: boolean): void { this.forced = forced; }
 
   private schedule(): void {
     cancelAnimationFrame(this.frame);
     this.last = 0;
-    if (this.active && !document.hidden && !this.motion.matches) this.frame = requestAnimationFrame(this.tick);
+    if (this.active && !document.hidden && (this.forced || !this.motion.matches)) this.frame = requestAnimationFrame(this.tick);
     else this.draw();
   }
 
@@ -108,7 +109,7 @@ export class HostGlobe {
     if (this.last && time - this.last < 32) { this.frame = requestAnimationFrame(this.tick); return; }
     const delta = this.last ? Math.min(time - this.last, 100) : 0;
     this.last = time;
-    if (!this.paused && !this.dragging) this.angle += delta * AUTO_ROTATION_SPEED;
+    if ((this.forced || !this.paused) && !this.dragging) this.angle += delta * AUTO_ROTATION_SPEED;
     this.draw();
     this.frame = requestAnimationFrame(this.tick);
   };
