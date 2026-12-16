@@ -7,8 +7,8 @@
 .snippet-page, body[data-view='snippets'] .snippet-dialog {
   --snip-bg: var(--home-bg); --snip-card: var(--home-surface); --snip-soft: var(--home-bg);
   --snip-text: var(--home-ink); --snip-muted: var(--home-muted); --snip-border: var(--home-line);
-  --snip-accent: var(--home-success); --snip-accent-soft: #e8f5ee; --snip-danger: var(--home-danger);
-  color-scheme: light;
+  --snip-accent: var(--home-accent-hover); --snip-accent-soft: var(--home-accent-soft); --snip-danger: var(--home-danger);
+  color-scheme: var(--home-scheme, light);
 }
 body[data-view='snippets'] { overflow-y: auto; background: var(--home-bg); }
 .snippet-surface button {

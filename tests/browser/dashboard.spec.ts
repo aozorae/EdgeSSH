@@ -149,3 +149,25 @@ test('首页图标循环切换配色，暂停的地球也同步更新，刷新�
   expect(await page.locator('html').getAttribute('data-theme')).toBe(terminalTheme);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('管理页和快速连接共享配色，终端主题保持独立', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('workers-webssh.dashboardPalette', 'blue'));
+  await dashboardFixture(page);
+  const dashboard = page.locator('#dashboard');
+  await expect(dashboard).toBeVisible();
+  const theme = await page.locator('html').getAttribute('data-theme');
+  for (const view of ['files', 'snippets', 'keychain', 'forward', 'agent-cli']) {
+    await page.locator(`#rail-${view}`).click();
+    await expect(page.locator('body')).toHaveAttribute('data-view', view);
+    await expect(dashboard).toHaveCSS('background-color', 'rgb(9, 15, 30)');
+    await expect(page.locator('#dashboard-theme')).toBeVisible();
+    if (view === 'snippets') await expect(page.locator('.snippet-page')).toHaveCSS('color-scheme', 'dark');
+  }
+  await page.locator('#dashboard-theme').click();
+  await expect(dashboard).toHaveCSS('background-color', 'rgb(250, 251, 253)');
+  await page.locator('#dashboard-theme').click();
+  await page.locator('#quick-connect').click();
+  await expect(page.locator('#connection-panel')).toHaveClass(/\bopen\b/);
+  await expect(page.locator('#connection-panel')).toHaveCSS('background-color', 'rgb(17, 24, 32)');
+  expect(await page.locator('html').getAttribute('data-theme')).toBe(theme);
+});
