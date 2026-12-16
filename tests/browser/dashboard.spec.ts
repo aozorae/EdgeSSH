@@ -15,6 +15,10 @@ async function dashboardFixture(page: Page) {
       return route.fulfill({ json: { account: { username: 'Administrator' }, provider: 'cloudflare' } });
     }
     if (path === '/api/hosts') return route.fulfill({ json: { hosts: [host] } });
+    if (path === '/api/snippets') return route.fulfill({ json: { snippets: [] } });
+    if (path === '/api/keychain') return route.fulfill({ json: { keys: [] } });
+    if (path === '/api/forward-rules') return route.fulfill({ json: { rules: [] } });
+    if (path === '/api/forwarding') return route.fulfill({ json: { previewAvailable: false } });
     return route.fulfill({ json: {} });
   });
   await page.goto('/');
