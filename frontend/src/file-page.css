@@ -1,4 +1,4 @@
-/* 文件页沿用总览的白橙主题；局部映射共享面板令牌，不改变终端侧栏的紧凑布局。 */
+/* 文件页沿用总览配色；局部映射共享面板令牌，不改变终端侧栏的紧凑布局。 */
 body[data-view='files'] { height: auto; min-height: 100%; overflow-y: auto; background: var(--home-bg); }
 .files-page {
   --surface: var(--home-surface);
