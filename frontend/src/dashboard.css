@@ -19,15 +19,15 @@
   --home-display: "Segoe UI Variable Display", "Segoe UI", "PingFang SC", sans-serif;
   --home-mono: "Cascadia Code", Consolas, monospace;
 }
-/* 其他页面也复用首页变量，限定视图以免切换配色时影响终端和文件页。 */
-body[data-view='dashboard'][data-dashboard-palette]:not([data-dashboard-palette='white']) {
+/* 管理页及挂在 body 下的弹窗共享 --home-*，终端继续使用独立主题。 */
+body[data-dashboard-palette]:not([data-dashboard-palette='white']) {
   --home-danger: #ff9088;
   --home-success: #69e6b4;
   --home-shadow: #0004;
   --home-overlay: #030609a6;
   --home-scheme: dark;
 }
-body[data-view='dashboard'][data-dashboard-palette='mint'] {
+body[data-dashboard-palette='mint'] {
   --home-bg: #080b10;
   --home-surface: #111820;
   --home-ink: #e1ebef;
@@ -37,7 +37,7 @@ body[data-view='dashboard'][data-dashboard-palette='mint'] {
   --home-accent-hover: #94f2ca;
   --home-accent-soft: #142e29;
 }
-body[data-view='dashboard'][data-dashboard-palette='orange'] {
+body[data-dashboard-palette='orange'] {
   --home-bg: #101011;
   --home-surface: #19191b;
   --home-ink: #f3f2ef;
@@ -47,7 +47,7 @@ body[data-view='dashboard'][data-dashboard-palette='orange'] {
   --home-accent-hover: #ff996e;
   --home-accent-soft: #38251f;
 }
-body[data-view='dashboard'][data-dashboard-palette='blue'] {
+body[data-dashboard-palette='blue'] {
   --home-bg: #090f1e;
   --home-surface: #111c31;
   --home-ink: #e5ecff;
@@ -59,7 +59,7 @@ body[data-view='dashboard'][data-dashboard-palette='blue'] {
 }
 
 #dashboard #dashboard-theme {
-  display: none;
+  display: grid;
   width: 34px;
   height: 34px;
   flex: none;
@@ -70,19 +70,24 @@ body[data-view='dashboard'][data-dashboard-palette='blue'] {
   color: var(--home-muted);
   background: transparent;
 }
-body[data-view='dashboard'] #dashboard #dashboard-theme { display: grid; }
 #dashboard #dashboard-theme:hover { color: var(--home-ink); background: var(--home-line); }
 #dashboard #dashboard-theme svg { width: 18px; height: 18px; stroke-width: 1.8; }
 #dashboard #dashboard-theme:active svg { transform: rotate(30deg); }
 @media (max-width: 600px) {
   #dashboard #dashboard-theme { width: 42px; height: 42px; margin-right: 0; }
 }
-body[data-view='dashboard'] .account-avatar { color: var(--home-accent-hover); background: var(--home-accent-soft); }
 #dashboard .host-row .connect-host { color: var(--home-accent-hover); background: var(--home-accent-soft); border-color: transparent; }
 #dashboard .host-row .connect-host:hover { border-color: currentColor; }
 
 html, body { overflow-x: clip; }
 body[data-view='dashboard'] { overflow-y: auto; background: var(--home-bg); }
+body[data-view]:not([data-view='workspace']) .toast-region {
+  --surface-2: var(--home-surface);
+  --border: var(--home-line);
+  --text: var(--home-ink);
+  --danger: var(--home-danger);
+  --shadow: 0 4px 16px var(--home-shadow);
+}
 #dashboard {
   min-height: 100dvh; color: var(--home-ink); background: var(--home-bg);
   font-family: var(--home-font); font-size: 14px; line-height: 1.5; color-scheme: var(--home-scheme, light);
@@ -110,7 +115,7 @@ body[data-view='dashboard'] { overflow-y: auto; background: var(--home-bg); }
 #dashboard .home-button.primary:hover { background: var(--home-accent-hover); border-color: var(--home-accent-hover); }
 .header-add { margin-left: auto; }
 .home-account { display: flex; gap: 9px; align-items: center; font-size: 12px; min-width: 0; }
-.account-avatar { display: grid; place-items: center; width: 34px; height: 34px; background: var(--home-line); border-radius: 50%; font-weight: 700; flex-shrink: 0; }
+.account-avatar { display: grid; place-items: center; width: 34px; height: 34px; color: var(--home-accent-hover); background: var(--home-accent-soft); border-radius: 50%; font-weight: 700; flex-shrink: 0; }
 #account-label { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-account a { color: var(--home-muted) !important; padding: 12px 0; text-decoration: none; }
 .home-layout { display: grid; grid-template-columns: 104px minmax(0, 1fr); min-height: calc(100dvh - 80px); }

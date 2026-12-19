@@ -231,9 +231,15 @@ test('更换主机清理旧会话，文件页继续可操作', async ({ page }) 
 });
 
 test('文件页仍需指纹确认', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('workers-webssh.dashboardPalette', 'blue');
+    localStorage.setItem('workers-webssh.theme', 'light');
+  });
   const fixture = await fileFixture(page, { firstSeen: true });
   await connectFiles(page);
   await expect(page.locator('#host-key-dialog')).toBeVisible();
+  await expect(page.locator('#host-key-dialog')).toHaveCSS('background-color', 'rgb(17, 28, 49)');
+  await expect(page.locator('#host-key-dialog')).toHaveCSS('color-scheme', 'dark');
   await expect(page.locator('#file-upload')).toBeDisabled();
   expect(fixture.sftpSockets).toHaveLength(0);
   await page.locator('#accept-host-key').click();
