@@ -15,6 +15,10 @@ async function dashboardFixture(page: Page) {
       return route.fulfill({ json: { account: { username: 'Administrator' }, provider: 'cloudflare' } });
     }
     if (path === '/api/hosts') return route.fulfill({ json: { hosts: [host] } });
+    if (path === '/api/snippets') return route.fulfill({ json: { snippets: [] } });
+    if (path === '/api/keychain') return route.fulfill({ json: { keys: [] } });
+    if (path === '/api/forward-rules') return route.fulfill({ json: { rules: [] } });
+    if (path === '/api/forwarding') return route.fulfill({ json: { previewAvailable: false } });
     return route.fulfill({ json: {} });
   });
   await page.goto('/');
@@ -149,3 +153,61 @@ test('首页图标循环切换配色，暂停的地球也同步更新，刷新�
   expect(await page.locator('html').getAttribute('data-theme')).toBe(terminalTheme);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+for (const [palette, background, surface] of [
+  ['white', 'rgb(250, 251, 253)', 'rgb(255, 255, 255)'],
+  ['mint', 'rgb(8, 11, 16)', 'rgb(17, 24, 32)'],
+  ['orange', 'rgb(16, 16, 17)', 'rgb(25, 25, 27)'],
+  ['blue', 'rgb(9, 15, 30)', 'rgb(17, 28, 49)'],
+]) {
+  test(`管理页和弹窗沿用总览配色，终端保持独立：${palette}`, async ({ page }) => {
+    const scheme = palette === 'white' ? 'light' : 'dark';
+    const terminal = scheme === 'light' ? 'dark' : 'light';
+    await page.addInitScript(({ palette, terminal }) => {
+      localStorage.setItem('workers-webssh.dashboardPalette', palette);
+      localStorage.setItem('workers-webssh.theme', terminal);
+    }, { palette, terminal });
+    await dashboardFixture(page);
+    const dashboard = page.locator('#dashboard');
+    const toggle = page.locator('#dashboard-theme');
+    await expect(dashboard).toHaveCSS('background-color', background);
+
+    for (const [view, panel, create] of [
+      ['files', '.files-browser'],
+      ['snippets', '.snippet-page .snippet-search', '.snippet-page [data-new]'],
+      ['keychain', '.keychain-toolbar input', '.keychain-page [data-new]'],
+      ['forward', '.forward-empty', '[data-new-rule]'],
+      ['agent-cli', '.agent-cli-command'],
+    ]) {
+      await page.locator(`#rail-${view}`).click();
+      await expect(page.locator('body')).toHaveAttribute('data-view', view);
+      await expect(dashboard).toHaveCSS('background-color', background);
+      await expect(toggle).toBeVisible();
+      const card = page.locator(panel).first();
+      await expect(card).toBeVisible();
+      await expect(card).toHaveCSS('background-color', surface);
+      await expect(card).toHaveCSS('color-scheme', scheme);
+      if (view === 'forward') {
+        const track = page.locator('.forward-switch');
+        const line = await track.evaluate(el => getComputedStyle(el).borderTopColor);
+        await expect(track).toHaveCSS('background-color', line);
+      }
+      if (create) {
+        await page.locator(create).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toHaveCSS('color-scheme', scheme);
+        await expect(dialog).toHaveCSS('background-color', view === 'snippets' ? background : surface);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+      }
+    }
+
+    await toggle.click();
+    await expect(dashboard).not.toHaveCSS('background-color', background);
+    await page.locator('#quick-connect').click();
+    await expect(page.locator('#connection-panel')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', terminal);
+    await expect(page.locator('#terminal-card')).toHaveCSS('background-color',
+      terminal === 'light' ? 'rgb(255, 255, 255)' : 'rgb(8, 13, 18)');
+  });
+}

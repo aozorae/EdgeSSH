@@ -1,6 +1,6 @@
-/* 文件页沿用总览的白橙主题；局部映射共享面板令牌，不改变终端侧栏的紧凑布局。 */
+/* 文件面板和指纹确认框也供终端使用，仅在文件页映射管理配色。 */
 body[data-view='files'] { height: auto; min-height: 100%; overflow-y: auto; background: var(--home-bg); }
-.files-page {
+.files-page, body[data-view='files'] #host-key-dialog {
   --surface: var(--home-surface);
   --surface-2: var(--home-bg);
   --surface-3: var(--home-line);
@@ -11,12 +11,18 @@ body[data-view='files'] { height: auto; min-height: 100%; overflow-y: auto; back
   --muted: var(--home-muted);
   --muted-2: var(--home-muted);
   --accent: var(--home-accent-hover);
+  --accent-strong: var(--home-accent);
   --accent-dim: var(--home-accent-soft);
   --danger: var(--home-danger);
-  --danger-dim: var(--home-accent-soft);
+  --danger-dim: color-mix(in srgb, var(--home-danger) 12%, transparent);
   --warning: var(--home-accent-hover);
   --sans: var(--home-font);
   --mono: var(--home-mono);
+}
+body[data-view='files'] #host-key-dialog { color-scheme: var(--home-scheme, light); box-shadow: 0 20px 80px var(--home-shadow); }
+body[data-view='files'] #host-key-dialog::backdrop { background: var(--home-overlay); }
+body[data-view='files'] #host-key-dialog .primary-button { color: var(--home-surface); }
+.files-page {
   min-width: 0; width: 100%; max-width: 1700px; margin-inline: auto;
   padding: 32px; display: flex; flex-direction: column; gap: 20px;
 }
