@@ -12,6 +12,7 @@ const resolvers = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 export async function currentAccount(request: Request, env: Env): Promise<WorkspaceAccount> {
   const provider = authProvider(env);
   const workspace = await workspaceState(env);
+  if (env.DEV_AUTH === 'true') return { id: workspace.accountId, username: 'Local Developer' };
   if (workspace.authProvider !== provider) throw new APIError('登录方式切换尚未完成，请重新部署。', 503);
   const identity = provider === 'github'
     ? await githubAccount(request, env, workspace.authRevision) : await accessAccount(request, env, workspace);
