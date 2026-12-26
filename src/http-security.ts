@@ -40,7 +40,9 @@ export function jsonError(error: string, status: number): Response {
 }
 
 export function isProductionHttp(request: Request): boolean {
-  return new URL(request.url).protocol === 'http:' && request.headers.has('CF-Connecting-IP');
+  const url = new URL(request.url);
+  const isLoopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+  return url.protocol === 'http:' && !isLoopback && request.headers.has('CF-Connecting-IP');
 }
 
 export function hasValidWebSocketOrigin(request: Request): boolean {
