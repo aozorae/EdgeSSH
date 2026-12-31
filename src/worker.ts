@@ -7,6 +7,8 @@ import { authProvider } from './accounts/auth-provider';
 import { hostsRoute } from './accounts/hosts';
 import { snippetsRoute } from './accounts/snippets';
 import { keychainRoute } from './accounts/keychain';
+import { tasksRoute } from './tasks/routes';
+import { schedule } from './tasks/scheduler';
 import { forwardRulesRoute } from './accounts/forward-rules';
 import { apiFailure, json } from './accounts/http';
 import { locateHost } from './accounts/location';
@@ -126,6 +128,10 @@ async function processUpgrade(request: Request, env: Env, accountId: string): Pr
 }
 
 export default {
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    await schedule(env, controller.scheduledTime);
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const isApiRequest = url.pathname.startsWith('/api/');
@@ -162,6 +168,7 @@ export default {
       if (url.pathname.startsWith('/api/hosts')) return await hostsRoute(request, env, account!.id, url.pathname);
       if (url.pathname.startsWith('/api/snippets')) return await snippetsRoute(request, env, account!.id, url.pathname);
       if (url.pathname.startsWith('/api/keychain')) return await keychainRoute(request, env, account!.id, url.pathname);
+      if (url.pathname.startsWith('/api/tasks')) return await tasksRoute(request, env, account!.id, url.pathname);
       if (url.pathname.startsWith('/api/forward-rules')) return await forwardRulesRoute(request, env, account!.id, url.pathname);
       if (url.pathname === '/api/forwarding') return await forwardingRoute(request, env, account!.id);
       if (url.pathname === '/api/session') {

@@ -27,6 +27,9 @@ enabled = false
 [build]
 command = "npm run build:web"
 
+[triggers]
+crons = ["*/5 * * * *"]
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"

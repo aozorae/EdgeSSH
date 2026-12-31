@@ -3,7 +3,8 @@ import type { HostGlobe } from './globe';
 import type { FilePage } from './file-page';
 import type { Snippets } from './snippets';
 import { ForwardPage } from './forward-page';
-import { createElement, KeyRound, Bot } from 'lucide';
+import { createElement, KeyRound, Bot, Clock3 } from 'lucide';
+import { TasksPage } from './tasks-page';
 import { Keychain, fillKeychainSelect } from './keychain';
 import { AgentCliPage } from './agent-cli-page';
 import { countryFlag } from './flags';
@@ -62,6 +63,7 @@ export class Dashboard {
   private readonly form: HTMLFormElement;
   private readonly forwarding = new ForwardPage();
   private readonly agentCli = new AgentCliPage();
+  private readonly tasks = new TasksPage();
 
   constructor(private readonly actions: DashboardActions) {
     this.root.id = 'dashboard';
@@ -86,6 +88,7 @@ export class Dashboard {
           <button class="rail-item selected" id="rail-overview" aria-current="page">${icon('home')}<span>总览</span></button>
           <button class="rail-item" id="rail-files">${icon('folder')}<span>文件管理</span></button>
           <button class="rail-item" id="rail-snippets">${icon('snippets')}<span>代码片段</span></button>
+          <button class="rail-item" id="rail-tasks"><span data-i18n-zh="定时任务" data-i18n-en="Schedules">定时任务</span></button>
           <button class="rail-item" id="rail-keychain"><span>密钥链</span></button>
           <button class="rail-item" id="rail-forward">${icon('forward')}<span>端口转发</span></button>
           <button class="rail-item" id="rail-agent-cli"><span>Agent CLI</span></button>
@@ -151,6 +154,9 @@ export class Dashboard {
     this.get('.home-layout').append(this.forwarding.root);
     this.get('.home-layout').append(this.actions.keychain.root);
     this.get('.home-layout').append(this.agentCli.root);
+    this.get('.home-layout').append(this.tasks.root);
+    this.get('#rail-tasks').prepend(createElement(Clock3));
+    if (document.documentElement.lang === 'en') this.get('#rail-tasks span').textContent = 'Schedules';
     this.get('#rail-keychain').prepend(createElement(KeyRound));
     this.get('#rail-agent-cli').prepend(createElement(Bot));
     this.actions.keychain.addEventListener('change', () => fillKeychainSelect(this.field('keychainId') as HTMLSelectElement, this.actions.keychain.keys));
@@ -178,6 +184,7 @@ export class Dashboard {
     });
     this.get('#rail-files').addEventListener('click', () => this.showFiles());
     this.get('#rail-snippets').addEventListener('click', () => this.showSnippets());
+    this.get('#rail-tasks').addEventListener('click', () => this.showTasks());
     this.get('#rail-keychain').addEventListener('click', () => this.showKeychain());
     this.get('#rail-forward').addEventListener('click', () => this.showForwarding());
     this.get('#rail-agent-cli').addEventListener('click', () => this.showAgentCli());
@@ -394,6 +401,7 @@ export class Dashboard {
   }
 
   openWorkspace(): void {
+    this.tasks.hide();
     this.closePaletteMenu?.();
     this.agentCli.hide();
     this.actions.keychain.hide();
@@ -476,7 +484,20 @@ export class Dashboard {
     this.globe?.setActive(false); this.agentCli.show();
   }
 
+  showTasks(): void {
+    if (!this.actions.files.confirmLeave()) return;
+    this.actions.files.hide(); this.actions.snippets.hide(); this.forwarding.hide();
+    this.actions.keychain.hide(); this.agentCli.hide();
+    this.isHome = false; this.root.hidden = false;
+    this.get('.home-content').hidden = true;
+    document.getElementById('app')!.hidden = true;
+    document.body.dataset.view = 'tasks'; this.selectNavigation('rail-tasks');
+    this.get('#rail-tasks').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    this.globe?.setActive(false); this.tasks.show(this.hosts);
+  }
+
   private selectNavigation(id: string): void {
+    if (id !== 'rail-tasks') this.tasks.hide();
     this.root.querySelectorAll<HTMLElement>('.rail-item').forEach((button) => {
       button.classList.toggle('selected', button.id === id);
       if (button.id === id) button.setAttribute('aria-current', 'page');
@@ -499,7 +520,7 @@ export class Dashboard {
     action.href = '/auth/login'; action.textContent = '登录'; action.title = '管理员登录';
     this.setHosts([]);
     this.get('#host-list').textContent = '请点击右上角「登录」验证管理员身份。';
-    this.root.querySelectorAll<HTMLButtonElement>('[data-add], #quick-connect, #bottom-quick, #rail-snippets, #rail-keychain').forEach((button) => { button.disabled = true; });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-add], #quick-connect, #bottom-quick, #rail-snippets, #rail-keychain, #rail-tasks').forEach((button) => { button.disabled = true; });
     this.show();
   }
 

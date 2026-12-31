@@ -37,7 +37,7 @@ export async function prepareEncryptionSecret(
   if (settings.secrets.ENCRYPTION_KEY) return { ENCRYPTION_KEY: settings.secrets.ENCRYPTION_KEY };
   const path = `/accounts/${settings.accountId}/d1/database/${database.uuid}/query`;
   const tables = await api.request<{ results: { name: string }[]; success: boolean }[]>(path, 'POST', {
-    sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('hosts', 'snippets', 'forward_rules', 'keychain')",
+    sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('hosts', 'snippets', 'forward_rules', 'keychain', 'scheduled_tasks', 'task_runs')",
   });
   if (tables.some((query) => !query.success)) throw new Error('无法确认 D1 状态，停止生成密钥。');
   for (const { name } of tables[0].results) {

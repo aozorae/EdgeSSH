@@ -9,6 +9,7 @@ import { SSHAuth } from '../ssh/auth';
 import { readKeychainKey } from '../accounts/keychain';
 import { readJumpHost } from '../accounts/hosts';
 import { APIError } from '../accounts/http';
+import { executeTask } from '../tasks/scheduler';
 import { ForwardingState } from '../forwarding/state';
 import { FORWARD_RETENTION_MS, previewError } from '../forwarding/security';
 
@@ -75,6 +76,12 @@ export class SSHSessionDO implements DurableObject {
     if (url.pathname === '/preview-launch' || url.pathname === '/preview-http') return this.forwarding.preview(request);
     const accountId = request.headers.get('x-account-id');
     if (!accountId) return Response.json({ error: 'Authentication required' }, { status: 401 });
+    if (url.pathname === '/task' && request.method === 'POST') {
+      const pending: PendingConnection = { cancelled: false, closedSockets: new WeakSet() };
+      const started = await executeTask(this.env, accountId, await request.json(), (addresses, port) =>
+        this.openVerifiedAddress(addresses, port, pending));
+      return Response.json({ started });
+    }
     // 已认证的密钥库 API 通过 binding 调用，不创建 SSH 会话或写入存储。
     if (url.pathname === '/keychain-key-info' && request.method === 'POST') {
       const { privateKey, passphrase } = await request.json<{ privateKey: string; passphrase: string }>();

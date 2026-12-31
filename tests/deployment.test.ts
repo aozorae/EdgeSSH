@@ -59,6 +59,8 @@ test('main and preview configs use the same preview origin and isolate preview b
   assert.equal((main.vars as Record<string, string>).PREVIEW_ORIGIN, origin);
   assert.equal((preview.vars as Record<string, string>).PREVIEW_ORIGIN, origin);
   assert.equal(preview.d1_databases, undefined);
+  assert.deepEqual(main.triggers, { crons: ['*/5 * * * *'] });
+  assert.equal(preview.triggers, undefined);
   assert.equal(preview.assets, undefined);
   assert.equal(preview.vars && Object.keys(preview.vars as object).length, 1);
   assert.deepEqual(preview.durable_objects, { bindings: [{ name: 'SSH_SESSIONS', class_name: 'SSHSessionDO', script_name: 'edgessh' }] });
