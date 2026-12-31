@@ -65,8 +65,9 @@ export const hostCredentials = (id: string, jumpHostId?: string): Promise<Creden
   api(`/api/hosts/${id}/credentials`, 'POST', jumpHostId ? { jumpHostId } : undefined);
 export const refreshHostLocation = async (id: string): Promise<CloudHost> =>
   (await api<{ host: CloudHost }>(`/api/hosts/${id}/location`, 'POST')).host;
-export const updateHostSystem = async (id: string, system: HostSystemInfo): Promise<CloudHost> =>
-  (await api<{ host: CloudHost }>(`/api/hosts/${id}/system`, 'POST', system)).host;
+export const updateHostSystem = async (host: CloudHost, system: HostSystemInfo | null, exitIp?: string): Promise<CloudHost> =>
+  (await api<{ host: CloudHost }>(`/api/hosts/${host.id}/system`, 'POST',
+    exitIp ? { ...system, exitIp, jumpHostId: host.jumpHostId, updatedAt: host.updatedAt } : system)).host;
 export const saveHost = async (input: HostInput, id?: string): Promise<CloudHost> =>
   (await api<{ host: CloudHost }>(id ? `/api/hosts/${id}` : '/api/hosts', id ? 'PUT' : 'POST', input)).host;
 export const removeHost = (id: string): Promise<{ ok: boolean }> => api(`/api/hosts/${id}`, 'DELETE');

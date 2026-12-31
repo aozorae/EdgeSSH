@@ -12,12 +12,15 @@ export interface HostLocation {
 
 function createLocation(address: string, city: unknown, region: unknown, country: unknown, countryCode: unknown,
   latitude: unknown, longitude: unknown): HostLocation | null {
+  // 部分服务在无定位数据时返回 null 或空串，不能把它们转成赤道上的零坐标。
+  if (![latitude, longitude].every(value => typeof value === 'number' || (typeof value === 'string' && value.trim()))) return null;
   const lat = Number(latitude), lon = Number(longitude);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
   const code = String(countryCode ?? '').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return null;
   return {
     ip: address, city: String(city ?? '').slice(0, 100), region: String(region ?? '').slice(0, 100),
-    country: String(country ?? '').slice(0, 100), countryCode: /^[A-Z]{2}$/.test(code) ? code : '',
+    country: String(country ?? '').slice(0, 100), countryCode: code,
     latitude: lat, longitude: lon,
   };
 }

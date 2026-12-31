@@ -294,6 +294,47 @@ test('ProxyJump 按工作区取跳板密钥，只打开一次公网 TCP，目标
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test('跳板目标只按出口 IP 定位，保存保留位置，出口变动时更新，路由改变时清空', async t => {
+  const f = fixture(); t.after(() => f.sqlite.close());
+  const jumpHostId = crypto.randomUUID();
+  const jump = { host: '8.8.4.4', fingerprint: 'SHA256:' + 'A'.repeat(43), location: { country: 'Test' } };
+  f.sqlite.prepare('INSERT INTO hosts VALUES (?, ?, ?, ?)').run(jumpHostId, 'owner',
+    await encryptHost(jump, f.env.ENCRYPTION_KEY, 'owner', jumpHostId), 1);
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url);
+    if (url.includes('9.9.9.9')) throw new Error('offline');
+    if (url.includes('ipwho.is')) return Response.json({ success: true, latitude: null, longitude: null });
+    return Response.json({ country: 'Japan', country_code: 'jp', city: 'Tokyo', latitude: '35.68', longitude: '139.69' });
+  });
+  const route = async (method: string, path: string, body?: unknown) => (await hostsRoute(
+    new Request('https://example.com' + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    f.env, 'owner', path)).json();
+  const target = { host: 'db.corp.example', port: 22, username: 'root', authMethod: 'password', password: 'test', jumpHostId };
+  const { host } = await route('POST', '/api/hosts', target);
+  const path = '/api/hosts/' + host.id;
+  const probe = (exitIp: string, updatedAt = host.updatedAt) => route('POST', path + '/system',
+    { family: 'linux', name: 'Linux', exitIp, jumpHostId, updatedAt });
+  for (const bad of [target.host, '192.168.0.5', 'fe80::1']) await assert.rejects(probe(bad), /出口 IP/);
+  await assert.rejects(probe('8.8.8.8', host.updatedAt - 1), /主机已更改/);
+  assert.deepEqual(calls, []);
+  const first = (await probe('8.8.8.8')).host;
+  assert.equal(first.location.countryCode, 'JP');
+  assert.equal(first.location.latitude, 35.68);
+  assert.equal(first.system.name, 'Linux');
+  assert.deepEqual(calls.map(url => new URL(url).hostname), ['ipwho.is', 'get.geojs.io']);
+  assert.ok(calls.every(url => url.includes('8.8.8.8') && !url.includes(target.host)));
+  const saved = (await route('PUT', path, { ...target, name: 'renamed' })).host;
+  assert.deepEqual(saved.location, first.location);
+  assert.deepEqual((await probe('9.9.9.9', saved.updatedAt)).host.location, first.location);
+  const ipv6 = '2606:4700:4700::1111';
+  await probe(ipv6, saved.updatedAt);
+  const list = await route('GET', '/api/hosts');
+  assert.equal(list.hosts.find((item: any) => item.id === host.id).location.ip, ipv6);
+  assert.equal((await route('PUT', path, { ...target, port: 2222 })).host.location, null);
+  assert.ok(calls.every(url => !url.includes(target.host)));
+});
+
 /** 导出走的是 action 路径，fixture 里的 request 助手不带 action，这里自己拼。 */
 async function exportKey(env: any, id: string) {
   const path = `/api/keychain/${id}/private-key`;

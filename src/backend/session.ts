@@ -8,7 +8,7 @@ import { SFTPHandler } from './sftp-handler';
 import { ProcessSnapshotSampler } from './process-snapshot-sampler';
 import { PROCESS_MONITOR_COMMAND, PROCESS_SNAPSHOT_MARKER } from './process-monitor-command';
 import { retainTrailingMarkerPrefix } from './process-framing';
-import { parseSystemProbe, SYSTEM_PROBE_COMMAND } from './system-info';
+import { JUMP_PROBE_COMMAND, parseExitIp, parseSystemProbe, SYSTEM_PROBE_COMMAND } from './system-info';
 
 type Phase = 'connecting' | 'pty' | 'shell' | 'ready' | 'closed';
 interface PendingSFTPChannelOpen {
@@ -256,7 +256,8 @@ export class SSHSession {
           await this.sendAuxiliaryChannelClose(channel);
         } else {
           try {
-            await this.client.sendEncrypted(channel.buildExecRequest(SYSTEM_PROBE_COMMAND));
+            const command = this.config.probeExitIp ? JUMP_PROBE_COMMAND : SYSTEM_PROBE_COMMAND;
+            await this.client.sendEncrypted(channel.buildExecRequest(command));
             probe.timeout = setTimeout(() => this.expireSystemProbe(probe), SYSTEM_PROBE_TIMEOUT_MS);
           } catch {
             probe.cancelled = true;
@@ -527,12 +528,15 @@ export class SSHSession {
     if (probe.timeout) { clearTimeout(probe.timeout); probe.timeout = null; }
     probe.output += probe.decoder.decode();
     const system = parseSystemProbe(probe.output);
-    if (system) this.sendJson({ type: 'system_info', system });
+    const exitIp = this.config.probeExitIp ? parseExitIp(probe.output) : undefined;
+    if (system || exitIp) this.sendJson({ type: 'system_info', system, exitIp });
   }
 
   private expireSystemProbe(probe: PendingSystemProbeChannel): void {
     if (this.systemProbe !== probe) return;
     probe.timeout = null;
+    // 出口服务不可用时，仍保留命令前半段已经返回的系统信息。
+    if (this.config.probeExitIp && probe.output) this.reportSystemProbe(probe);
     probe.cancelled = true;
     if (probe.channel.isOpen()) {
       void this.sendAuxiliaryChannelClose(probe.channel);

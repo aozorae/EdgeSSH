@@ -546,15 +546,20 @@ export class Dashboard {
         copy.append(name, address);
         const location = document.createElement('span'); location.className = 'host-location';
         const locationText = document.createElement('span'); locationText.className = 'host-location-text';
-        if (host.jumpHostId) {
-          locationText.textContent = '经 ' + jumpName(this.hosts, host.jumpHostId);
-          location.title = locationText.textContent;
-          location.append(locationText);
-        } else if (host.location) {
+        const via = host.jumpHostId ? '经 ' + jumpName(this.hosts, host.jumpHostId) : '';
+        if (host.location) {
           const place = host.location.city || host.location.region || host.location.country;
           locationText.textContent = place;
-          location.title = [place, host.location.region, host.location.ip].filter(Boolean).join(' · ');
+          location.title = [via, place, host.location.region, host.location.country, host.location.ip].filter(Boolean).join(' · ');
+          if (via) {
+            address.textContent += ' · ' + via;
+            address.title = address.textContent;
+          }
           location.append(countryFlag(host.location.countryCode), locationText);
+        } else if (via) {
+          locationText.textContent = via;
+          location.title = via + '，连接后按目标机的公网出口定位';
+          location.append(locationText);
         } else {
           location.classList.add('unknown');
           locationText.textContent = '位置未知';
@@ -631,7 +636,7 @@ export class Dashboard {
   private closeEditor(): void { if (!this.busy) this.dialog.close(); }
   private updateRouteNotice(): void {
     this.get('.host-form-disclosure').textContent = this.field('jumpHostId').value
-      ? '目标可填写内网 IP 或域名。由跳板机解析，不查询目标的公网位置。'
+      ? '跳板机负责解析内网地址。连接后，目标机将访问公共服务获取出口 IP，用于估算位置。'
       : '直连会查询公网 IP 和位置。要使用跳板，请先直连跳板机并核对、记住指纹。';
   }
   private updateCredentialFields(): void {

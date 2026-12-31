@@ -54,6 +54,7 @@ interface HistoryMutationResult {
 interface ConnectionConfig {
   type: 'connect';
   jumpHostId?: string;
+  probeExitIp?: boolean;
   host: string;
   port: number;
   username: string;
@@ -83,6 +84,7 @@ interface ServerMessage {
   algorithms?: Record<string, string>;
   url?: string;
   system?: unknown;
+  exitIp?: string;
 }
 
 interface WSSHOptions {
@@ -1180,18 +1182,22 @@ function readServerSystemInfo(value: unknown): HostSystemInfo | null {
   };
 }
 
-async function persistDetectedSystem(system: HostSystemInfo): Promise<void> {
+async function persistDetectedSystem(system: HostSystemInfo | null, exitIp?: string): Promise<void> {
   const generation = connectGeneration;
+  const target = reconnectParams;
   await profileSaveTask;
   if (generation !== connectGeneration) return;
   const profile = profiles.find(item => item.id === currentTargetKey);
-  if (!profile || JSON.stringify(profile.system) === JSON.stringify(system)) return;
+  if (!profile || !target || profile.host !== target.host || profile.port !== target.port || profile.jumpHostId !== target.jumpHostId) return;
+  if (!exitIp && JSON.stringify(profile.system) === JSON.stringify(system)) return;
   try {
-    const updated = await updateHostSystem(profile.id, system);
-    profiles = profiles.map((item) => item.id === updated.id ? { ...item, ...updated } : item);
+    const updated = await updateHostSystem(profile, system, exitIp);
+    // 返回总览会断开 SSH。已发出的定位仍可回填，但只能更新同一 ID、同一版本的记录。
+    profiles = profiles.map(item => item.id === updated.id && item.updatedAt === profile.updatedAt
+      ? { ...item, system: updated.system, location: updated.location } : item);
     renderProfiles();
   } catch {
-    toast(bilingual('系统信息已探测，但无法保存到主机记录。', 'System information was detected but could not be saved.'), 'error');
+    if (generation === connectGeneration) toast(bilingual('无法保存主机探测结果。', 'Could not save host probe results.'), 'error');
   }
 }
 
@@ -1514,13 +1520,16 @@ function handleServerMessage(message: ServerMessage): void {
   const type = message.type ?? 'status';
   if (type === 'system_info') {
     const system = readServerSystemInfo(message.system);
-    if (!system) {
+    const exitIp = reconnectParams?.jumpHostId && typeof message.exitIp === 'string' ? message.exitIp : undefined;
+    if (!system && !exitIp) {
       event(bilingual('收到无效的系统探测结果。', 'Received an invalid system probe result.'), 'protocol', true);
       return;
     }
-    const label = [system.name, system.version, system.architecture].filter(Boolean).join(' · ');
-    event(bilingual(`已探测操作系统：${label}`, `Detected operating system: ${label}`), 'system');
-    void persistDetectedSystem(system);
+    if (system) {
+      const label = [system.name, system.version, system.architecture].filter(Boolean).join(' · ');
+      event(bilingual(`已探测操作系统：${label}`, `Detected operating system: ${label}`), 'system');
+    }
+    void persistDetectedSystem(system, exitIp);
     return;
   }
   if (type === 'sftp_attach') {
@@ -1737,6 +1746,7 @@ function createSshReconnectFactory(): (attempt: number) => Promise<WebSocket> {
         type: 'connect',
         host: params.host,
         jumpHostId: params.jumpHostId,
+        probeExitIp: params.jumpHostId ? true : undefined,
         port: params.port,
         username: params.username,
         authMethod: params.authMethod as AuthMethod,
@@ -1922,6 +1932,7 @@ async function connect(): Promise<void> {
         type: 'connect',
         host,
         jumpHostId,
+        probeExitIp: jumpHostId ? true : undefined,
         port,
         username,
         authMethod: method,

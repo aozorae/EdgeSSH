@@ -60,6 +60,17 @@ function isIPv4(host: string): boolean {
     && host.split('.').every((part) => Number(part) <= 255 && (part === '0' || !part.startsWith('0')));
 }
 
+// 远端输出不可信。只接受完整公网 IP，不能让异常响应进入域名解析流程。
+export function isPublicIpLiteral(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 45) return false;
+  if (isIPv4(value)) return !isPrivateAddress(value);
+  if (!/^[\da-f:]+$/i.test(value) || !value.includes(':')) return false;
+  try {
+    const address = new URL(`http://[${value}]`).hostname.slice(1, -1);
+    return /^[23][0-9a-f]{3}:/.test(address) && !isPrivateAddress(address);
+  } catch { return false; }
+}
+
 function normalizeIPv6(host: string): string {
   try {
     return new URL(`http://[${host}]`).hostname.replace(/^\[|\]$/g, '').toLowerCase();

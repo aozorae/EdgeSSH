@@ -3,6 +3,7 @@ import { decryptHost, encryptHost } from './crypto';
 import { APIError, json, readJSON } from './http';
 import { locateHost, type HostLocation } from './location';
 import type { SystemInfo } from '../backend/system-info';
+import { isPublicIpLiteral } from '../backend/security';
 import { readKeychainKey } from './keychain';
 
 export interface HostPayload {
@@ -36,7 +37,7 @@ function metadata(id: string, payload: HostPayload, updatedAt: number) {
 }
 
 async function refreshLocation(payload: HostPayload): Promise<void> {
-  if (payload.jumpHostId) throw new APIError('经跳板连接的主机不使用公网定位。');
+  if (payload.jumpHostId) throw new APIError('请连接目标主机后自动更新出口 IP 的公网定位。');
   payload.location = await locateHost(payload.host);
   payload.locationCheckedAt = Date.now();
 }
@@ -105,6 +106,8 @@ function validate(body: Record<string, unknown>, previous?: HostPayload): HostPa
   if (connection.port === 25) throw new APIError('不支持端口 25。');
   const encoding = text(body, 'encoding', 20, 'utf-8');
   if (!['utf-8', 'gb18030', 'big5'].includes(encoding.toLowerCase())) throw new APIError('不支持此终端编码。');
+  const sameTarget = previous?.host === connection.host && previous.jumpHostId === connection.jumpHostId
+    && (!connection.jumpHostId || previous.port === connection.port);
   return {
     name: text(body, 'name', 80, connection.host).trim() || connection.host,
     group: text(body, 'group', 40, '个人').trim() || '个人',
@@ -113,9 +116,9 @@ function validate(body: Record<string, unknown>, previous?: HostPayload): HostPa
     keychainId: connection.keychainId, jumpHostId: connection.jumpHostId,
     keyPassphrase: connection.keyPassphrase,
     initialCommand: text(body, 'initialCommand', 4096), termType: connection.term,
-    encoding, fingerprint: connection.expectedFingerprint ?? '', location: connection.jumpHostId ? null : previous?.location ?? null,
-    locationCheckedAt: connection.jumpHostId ? undefined : previous?.locationCheckedAt,
-    system: previous?.host === connection.host && previous.jumpHostId === connection.jumpHostId ? previous.system ?? null : null,
+    encoding, fingerprint: connection.expectedFingerprint ?? '', location: sameTarget ? previous.location : null,
+    locationCheckedAt: sameTarget ? previous.locationCheckedAt : undefined,
+    system: sameTarget ? previous.system ?? null : null,
   };
 }
 
@@ -166,7 +169,22 @@ export async function hostsRoute(request: Request, env: Env, accountId: string, 
     }
     if ((action === 'location' || action === 'system') && request.method === 'POST') {
       if (action === 'location') await refreshLocation(previous);
-      else previous.system = systemInfo(await readJSON(request));
+      else {
+        const body = await readJSON(request);
+        // 系统和出口位置共用一次密文写入，避免两个异步请求覆盖彼此的结果。
+        if (body.exitIp !== undefined) {
+          if (!previous.jumpHostId || previous.jumpHostId !== body.jumpHostId || previousRow.updated_at !== body.updatedAt) {
+            throw new APIError('主机已更改，请重新连接。', 409);
+          }
+          if (!isPublicIpLiteral(body.exitIp)) throw new APIError('出口 IP 格式无效。');
+          const location = await locateHost(body.exitIp);
+          if (location) {
+            previous.location = location;
+            previous.locationCheckedAt = Date.now();
+          }
+        }
+        if (body.family !== undefined || body.exitIp === undefined) previous.system = systemInfo(body);
+      }
       const encrypted = await encryptHost(previous, env.ENCRYPTION_KEY, accountId, id);
       const result = await env.DB.prepare('UPDATE hosts SET encrypted_payload = ? WHERE id = ? AND account_id = ? AND updated_at = ?')
         .bind(encrypted, id, accountId, previousRow.updated_at).run();
@@ -184,7 +202,7 @@ export async function hostsRoute(request: Request, env: Env, accountId: string, 
   if (payload.jumpHostId) {
     if (payload.jumpHostId === hostId) throw new APIError('不能选择主机自身作为跳板。');
     await readJumpHost(env, accountId, payload.jumpHostId);
-  } else if (!previous || previous.host !== payload.host || !previous.location) {
+  } else if (!payload.location) {
     await refreshLocation(payload);
   }
   const encrypted = await encryptHost(payload, env.ENCRYPTION_KEY, accountId, hostId);

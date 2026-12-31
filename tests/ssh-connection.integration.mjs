@@ -49,6 +49,11 @@ async function server(t, name, onAuth, next) {
     client.on('session', accept => {
       actions.push('session');
       const session = accept();
+      session.on('pty', accept => accept());
+      session.on('shell', accept => {
+        actions.push('shell');
+        accept().on('error', checkDisconnect);
+      });
       session.on('sftp', accept => {
         const stream = accept();
         stream.on('REALPATH', id => stream.name(id, [{ filename: '/', longname: '/', attrs: {} }]));
@@ -62,6 +67,15 @@ async function server(t, name, onAuth, next) {
         stream.on('CLOSE', id => stream.status(id, 0));
       });
       session.on('exec', (accept, reject, info) => {
+        if (info.command.includes('__EDGESSH_EXIT_IP__')) {
+          assert.match(info.command, /https:\/\/api64\.ipify\.org/);
+          assert.doesNotMatch(info.command, /db\.private/);
+          actions.push('probe');
+          const stream = accept();
+          stream.write('__EDGESSH_KERNEL__=Linux\n__EDGESSH_EXIT_IP__=8.8.');
+          stream.end('8.8\n');
+          return;
+        }
         assert.equal(info.command, 'fixture');
         actions.push('exec');
         const stream = accept();
@@ -125,6 +139,22 @@ for (const count of [0, 1, 2]) {
     assert.equal(messages.find(m => m.type === 'exec_result').exitCode, 0);
   });
 }
+
+test('跳板终端就绪后仅在最终目标上查询出口 IP，探测输出不进入终端', { timeout: 12000 }, async t => {
+  const target = await server(t, 'target', ctx => ctx.accept());
+  target.config.host = 'db.private.example';
+  const jump = await server(t, 'jump', ctx => ctx.accept(), target);
+  const { session, messages } = await connect(t, target, [jump], { jumpHostId: crypto.randomUUID(), probeExitIp: true });
+  await session.start();
+  for (let i = 0; i < 100 && !messages.some(m => m.type === 'system_info'); i++) await delay(50);
+  const probe = messages.find(m => m.type === 'system_info');
+  assert.equal(probe?.exitIp, '8.8.8.8');
+  assert.equal(probe.system.family, 'linux');
+  assert.deepEqual(messages.filter(m => m.type !== 'status').map(m => m.type), ['host_key', 'ready', 'system_info']);
+  assert.deepEqual(jump.actions, ['auth', 'direct-tcpip']);
+  assert.deepEqual(target.actions, ['auth', 'session', 'shell', 'session', 'probe']);
+  session.close(true);
+});
 
 for (const layer of ['jump', 'target']) {
   test('server rekey on ' + layer + ' ends the nested session without reporting success', { timeout: 10_000 }, async t => {
