@@ -8,10 +8,14 @@ import type { Attempt, Step, Task } from '../src/tasks/types.ts';
 
 const bundle = await build({
   stdin: { contents: `export * from './src/tasks/routes.ts'; export * from './src/tasks/workflow.ts';
-    export * from './src/tasks/scheduler.ts';`, loader: 'ts', resolveDir: process.cwd() },
+    export * from './src/tasks/scheduler.ts'; export * from './src/backend/durable-object.ts';`, loader: 'ts', resolveDir: process.cwd() },
+  plugins: [{ name: 'no-sockets', setup(build) {
+    build.onResolve({ filter: /^cloudflare:sockets$/ }, () => ({ path: 'sockets', namespace: 'test' }));
+    build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export function connect() { throw Error("No real socket"); }' }));
+  } }],
   format: 'esm', platform: 'neutral', bundle: true, write: false,
 });
-const { tasksRoute, schedule, executeTask, runWorkflow, validateTask, utcMinute, TaskTimeout } =
+const { tasksRoute, schedule, executeTask, runWorkflow, validateTask, utcMinute, TaskTimeout, SSHSessionDO, nextTick } =
   await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 
 const step: Step = { command: 'echo service', check: 'regex', pattern: '^ready$', fallback: 'notify', retries: 1 };
@@ -130,5 +134,35 @@ test('Cron 重复投递与错过一轮均只拨号一次，失败落库且暂停
   db.exec('UPDATE scheduled_tasks SET enabled = 0');
   await schedule(env, tick + 86400000);
   assert.equal(dials(), 1);
+  db.close();
+});
+
+test('闹钟模式首次访问启动，重复访问不推迟，下次唤醒独立续约并执行到期任务', async () => {
+  const { env, call, db, dials } = await fixture();
+  const values = new Map();
+  let alarm: number | null = null;
+  let writes = 0;
+  const storage = {
+    get: (key: string) => values.get(key), put: (key: string, value: unknown) => values.set(key, value),
+    getAlarm: () => alarm, setAlarm: (at: number) => { alarm = at; writes++; },
+  };
+  const oldGet = env.SSH_SESSIONS.get;
+  Object.assign(env, { TASK_SCHEDULER: 'alarm' });
+  const clock = new SSHSessionDO({ storage, getWebSockets: () => [] }, env);
+  env.SSH_SESSIONS.get = (name?: string) => name === 'task-clock' ? clock : oldGet();
+  const tick = nextTick(Date.now()) - 300000;
+  await call();
+  await call('POST', '', { ...input, time: new Date(tick).toISOString().slice(11, 16), offset: 0 });
+  assert.equal(writes, 1);
+  assert.equal(alarm, tick + 300000);
+  db.prepare('UPDATE scheduled_tasks SET updated_at = ?').run(tick - 1);
+  alarm = null;
+  await clock.alarm();
+  assert.equal(writes, 2);
+  assert.equal(dials(), 1);
+  assert.equal(alarm, tick + 300000);
+  Object.assign(env, { TASK_SCHEDULER: 'cron' });
+  await clock.alarm();
+  assert.equal(writes, 2);
   db.close();
 });

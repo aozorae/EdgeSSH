@@ -66,6 +66,14 @@ test('main and preview configs use the same preview origin and isolate preview b
   assert.deepEqual(preview.durable_objects, { bindings: [{ name: 'SSH_SESSIONS', class_name: 'SSHSessionDO', script_name: 'edgessh' }] });
 });
 
+test('闹钟模式仅替换主 Worker 的定时触发器，错误配置拒绝发布', () => {
+  const alarm = readDeploymentSettings(template, { ...env, TASK_SCHEDULER: 'alarm' });
+  const config = createDeploymentConfig(template, alarm, database);
+  assert.deepEqual(config.triggers, { crons: [] });
+  assert.equal((config.vars as Record<string, string>).TASK_SCHEDULER, 'alarm');
+  assert.throws(() => readDeploymentSettings(template, { ...env, TASK_SCHEDULER: 'none' }), /TASK_SCHEDULER/);
+});
+
 test('main and both preview deployment paths disable billable Worker telemetry by default', async () => {
   const main = createDeploymentConfig(template, settings, database);
   const preview = createPreviewDeploymentConfig(template, settings, 'https://edgessh-preview.example.com');

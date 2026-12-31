@@ -201,6 +201,7 @@ EdgeSSH-Auto-Update: true
 | `ADMIN_EMAIL` | Variable，兼容 Secret | `you@example.com`；Run workflow 输入优先 |
 | `CLOUDFLARE_ACCOUNT_ID` | Variable，兼容 Secret | 仅多账户 Token 需要指定 |
 | `WORKER_NAME` | Variable | `edgessh` |
+| `TASK_SCHEDULER` | Variable | 默认 `cron`。若部署提示 Cron 配额用尽（10072），设为 `alarm` 后重新部署并打开一次「定时任务」，由独立 Durable Object 每 5 分钟唤醒同一调度器。 |
 | `D1_DATABASE_NAME` | Variable | `<Worker 名>-accounts` |
 | `D1_DATABASE_ID` | Variable | 指定已有 D1 UUID，不填则按名称查找 |
 | `ACCESS_IDP_IDS` | Variable | 新应用采用的 IdP UUID，多个用逗号分隔 |

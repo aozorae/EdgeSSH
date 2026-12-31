@@ -2,7 +2,7 @@ import type { Env } from '../types';
 import { decryptHost, encryptHost } from '../accounts/crypto';
 import { APIError, json, readJSON } from '../accounts/http';
 import { taskTarget } from './ssh';
-import { dispatch, readTask, type TaskRow } from './scheduler';
+import { dispatch, ensureTaskClock, readTask, type TaskRow } from './scheduler';
 import type { RunDetail } from './types';
 import { utcMinute, validateTask } from './workflow';
 
@@ -32,6 +32,10 @@ export async function tasksRoute(request: Request, env: Env, owner: string, path
   if (!match) throw new APIError('接口不存在。', 404);
   const [, id, action] = match;
   const method = request.method;
+  // 首次打开或写入时启动独立时钟。若无法设置闹钟，不能让用户误以为任务已启用。
+  if (env.TASK_SCHEDULER === 'alarm' && (!id || method === 'PUT' || action === 'toggle')) {
+    await ensureTaskClock(env, owner);
+  }
   if (!id && method === 'GET') {
     const { results } = await env.DB.prepare(`SELECT t.*,
       (SELECT status FROM task_runs WHERE task_id = t.id AND account_id = t.account_id ORDER BY started_at DESC LIMIT 1) AS last_status,

@@ -12,6 +12,19 @@ interface Dispatch { id: string; version: number; slot: number | null }
 
 const minute = 60_000;
 const day = 1440 * minute;
+const interval = 5 * minute;
+
+export function nextTick(now: number): number {
+  return (Math.floor(now / interval) + 1) * interval;
+}
+
+export async function ensureTaskClock(env: Env, owner: string) {
+  const clock = env.SSH_SESSIONS.get(env.SSH_SESSIONS.idFromName('task-clock'));
+  const response = await clock.fetch(new Request('https://session.internal/task-clock', {
+    method: 'POST', headers: { 'x-account-id': owner },
+  }));
+  if (!response.ok) throw new Error('Clock unavailable');
+}
 
 export function readTask(env: Env, owner: string, row: TaskRow) {
   return decryptHost<SavedTask>(row.encrypted_payload, env.ENCRYPTION_KEY, owner, 'task:' + row.id);
@@ -36,7 +49,7 @@ export async function schedule(env: Env, scheduledTime: number) {
   if (new Date(scheduledTime).getUTCMinutes() === 0) {
     await env.DB.prepare('DELETE FROM task_runs WHERE started_at < ?').bind(now - 30 * day).run();
   }
-  const tick = Math.floor(scheduledTime / (5 * minute)) * 5 * minute;
+  const tick = nextTick(scheduledTime) - interval;
   // 额外回看两个时段，补偿偶发漏投。跨 UTC 午夜仍按原计划日期去重。
   const slots = [tick, tick - 5 * minute, tick - 10 * minute];
   const minutes = slots.map(slot => (slot % day) / minute);

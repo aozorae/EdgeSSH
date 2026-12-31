@@ -7,6 +7,7 @@ export interface DeploymentSettings {
   accountId: string;
   apiToken: string;
   workerName: string;
+  taskScheduler?: 'cron' | 'alarm';
   databaseName: string;
   databaseId?: string;
   customDomain?: string;
@@ -39,6 +40,8 @@ export function readDeploymentSettings(
   const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim() || '';
   if (accountId && !/^[a-f0-9]{32}$/i.test(accountId)) throw new Error('CLOUDFLARE_ACCOUNT_ID 必须是 32 位十六进制账户 ID。');
   const workerName = env.WORKER_NAME?.trim() || String(template.name);
+  const taskScheduler = env.TASK_SCHEDULER?.trim() || 'cron';
+  if (taskScheduler !== 'cron' && taskScheduler !== 'alarm') throw new Error('TASK_SCHEDULER 只能是 cron 或 alarm。');
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(workerName)) throw new Error('WORKER_NAME 必须是 1–63 位小写字母、数字或连字符，且不能以连字符开头。');
   const deployPreviewValue = env.DEPLOY_PREVIEW_WORKER?.trim().toLowerCase() || 'false';
   if (deployPreviewValue !== 'true' && deployPreviewValue !== 'false') throw new Error('DEPLOY_PREVIEW_WORKER 只能是 true 或 false。');
@@ -110,7 +113,7 @@ export function readDeploymentSettings(
   }
 
   return {
-    accountId, apiToken: env.CLOUDFLARE_API_TOKEN!.trim(), workerName,
+    accountId, apiToken: env.CLOUDFLARE_API_TOKEN!.trim(), workerName, taskScheduler,
     databaseName, databaseId, customDomain, previewDomain, deployPreview, authProvider, githubClientId, githubAdmin, githubAdminId,
     adminEmail, identityProviderIds, secrets,
   };
@@ -126,12 +129,14 @@ export function createDeploymentConfig(
     ...template,
     account_id: settings.accountId,
     name: settings.workerName,
+    ...(settings.taskScheduler === 'alarm' ? { triggers: { crons: [] } } : {}),
     // 自定义入口启用时关闭备用公网入口，避免绕过对应的 Access 登录页。
     workers_dev: !settings.customDomain,
     preview_urls: false,
     vars: {
       ...template.vars as TomlTable,
       AUTH_PROVIDER: settings.authProvider,
+      ...(settings.taskScheduler === 'alarm' ? { TASK_SCHEDULER: 'alarm' } : {}),
       ...(runtime ? { APP_ORIGIN: `https://${runtime.hostname}` } : {}),
       ...(runtime?.previewOrigin ? { PREVIEW_ORIGIN: runtime.previewOrigin } : {}),
       ...(settings.authProvider === 'github' ? {
