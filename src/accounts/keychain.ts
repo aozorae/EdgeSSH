@@ -80,7 +80,7 @@ export async function keychainRoute(request: Request, env: Env, accountId: strin
   catch (error) {
     throw new APIError(error instanceof Error && error.message.startsWith('Incorrect private key passphrase')
       ? '私钥口令不正确。'
-      : '私钥无效，仅支持 OpenSSH Ed25519、RSA 或 ECDSA 私钥。');
+      : '私钥无效，仅支持 OpenSSH ML-DSA-44/Ed25519、Ed25519、RSA 或 ECDSA 私钥。');
   }
   if (body.publicKey !== undefined && typeof body.publicKey !== 'string') throw new APIError('公钥格式无效。');
   const suppliedPublicKey = typeof body.publicKey === 'string' ? body.publicKey.trim() : '';
