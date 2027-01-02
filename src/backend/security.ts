@@ -99,23 +99,57 @@ export function isPrivateAddress(host: string): boolean {
       || a >= 224;
   }
   if (!value.includes(':')) return false;
-  const ipv6 = normalizeIPv6(value);
-  if (ipv6 === '::' || ipv6 === '::1'
-    || /^f[cd]/.test(ipv6)
-    || /^fe[89ab]/.test(ipv6)
-    || ipv6.startsWith('2001:db8:')
-    || ipv6.startsWith('ff')) return true;
-  if (ipv6.startsWith('::ffff:')) {
-    const mapped = ipv6.slice('::ffff:'.length);
-    if (isIPv4(mapped)) return isPrivateAddress(mapped);
-    const halves = mapped.split(':');
-    if (halves.length === 2 && halves.every((part) => /^[0-9a-f]{1,4}$/.test(part))) {
-      const numeric = (Number.parseInt(halves[0], 16) * 0x10000 + Number.parseInt(halves[1], 16)) >>> 0;
-      return isPrivateAddress(`${numeric >>> 24}.${numeric >>> 16 & 0xff}.${numeric >>> 8 & 0xff}.${numeric & 0xff}`);
-    }
-    return true;
+  const groups = ipv6Groups(normalizeIPv6(value));
+  // A colon host that is not a valid IPv6 literal fails closed instead of
+  // being handed to the dialer as if it were a public address.
+  if (!groups) return true;
+  const [a, b, c, d, e, f] = groups;
+  // Unspecified, loopback and the deprecated IPv4-compatible form ::a.b.c.d
+  // all live in ::/96 and are never a public SSH target.
+  if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0 && f === 0) return true;
+  // IPv4-mapped ::ffff:a.b.c.d carries the real target in the last 32 bits.
+  if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0 && f === 0xffff) {
+    return isPrivateAddress(embeddedIPv4(groups, 6));
   }
+  // IPv4-translated ::ffff:0:a.b.c.d is a translation form, not a host.
+  if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0xffff && f === 0) return true;
+  if ((a & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
+  if ((a & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+  if ((a & 0xffc0) === 0xfec0) return true; // deprecated site-local fec0::/10
+  if ((a & 0xff00) === 0xff00) return true; // multicast ff00::/8
+  if (a === 0x0100 && b === 0 && c === 0 && d === 0) return true; // discard-only 100::/64
+  if (a === 0x2001 && b === 0x0db8) return true; // documentation 2001:db8::/32
+  if (a === 0x3fff && (b & 0xf000) === 0) return true; // documentation 3fff::/20
+  if (a === 0x2001 && b === 0x0002 && c === 0) return true; // benchmarking 2001:2::/48
+  if (a === 0x2001 && ((b & 0xfff0) === 0x0010 || (b & 0xfff0) === 0x0020)) return true; // ORCHID 2001:10::/28 and ORCHIDv2 2001:20::/28
+  if (a === 0x5f00) return true; // SRv6 SIDs 5f00::/16
+  if (a === 0x2001 && b === 0) return true; // Teredo 2001::/32 embeds a server and an XOR-obfuscated client IPv4
+  if (a === 0x0064 && b === 0xff9b && c === 0x0001) return true; // local-use NAT64 64:ff9b:1::/48
+  // Well-known NAT64 64:ff9b::/96 and 6to4 2002::/16 embed the IPv4 target;
+  // only a private embedded address is refused, a public one stays usable.
+  if (a === 0x0064 && b === 0xff9b && c === 0 && d === 0 && e === 0 && f === 0) {
+    return isPrivateAddress(embeddedIPv4(groups, 6));
+  }
+  if (a === 0x2002) return isPrivateAddress(embeddedIPv4(groups, 1));
   return false;
+}
+
+function ipv6Groups(ipv6: string): number[] | null {
+  const halves = ipv6.split('::');
+  if (halves.length > 2) return null;
+  const parse = (part: string): number[] => part === '' ? []
+    : part.split(':').map((group) => /^[0-9a-f]{1,4}$/.test(group) ? Number.parseInt(group, 16) : Number.NaN);
+  const left = parse(halves[0]);
+  const right = halves.length === 2 ? parse(halves[1]) : [];
+  if ([...left, ...right].some((group) => Number.isNaN(group))) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 1) return null;
+  return [...left, ...Array.from({ length: missing }, () => 0), ...right];
+}
+
+function embeddedIPv4(groups: number[], index: number): string {
+  return `${groups[index] >> 8}.${groups[index] & 0xff}.${groups[index + 1] >> 8}.${groups[index + 1] & 0xff}`;
 }
 
 // cloudflare:sockets connect() joins hostname and port into a single
